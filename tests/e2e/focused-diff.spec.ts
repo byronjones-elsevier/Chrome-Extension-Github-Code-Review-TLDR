@@ -64,7 +64,9 @@ test("shows the focused diff for a signed-in user (REQ-PAGE-4, REQ-DIFF-*)", asy
   const page = await context.newPage();
   await open(page);
   const dialog = page.getByRole("dialog", { name: "GitHub Focused Diff" });
-  await expect(dialog.locator(".summary")).toHaveText("Showing 4 of 4 changed blocks in 2 files.");
+  await expect(dialog.locator(".summary")).toHaveText(
+    "Showing 3 of 4 changed blocks in 2 files. Hidden: 1 import reorder, 1 renamed.",
+  );
   await expect(dialog.locator("details.section")).toHaveCount(3);
   await expect(dialog.locator(".listings")).toContainText(
     "Renamed: docs/old-name.md -> docs/new-name.md",
@@ -76,9 +78,35 @@ test("shows the focused diff for a signed-in user (REQ-PAGE-4, REQ-DIFF-*)", asy
   const link = dialog.locator("a.ghlink").first();
   await expect(link).toHaveAttribute(
     "href",
-    /^https:\/\/github\.com\/octo\/repo\/pull\/8\/files#diff-[0-9a-f]{64}R1$/,
+    /^https:\/\/github\.com\/octo\/repo\/pull\/8\/files#diff-[0-9a-f]{64}R3$/,
   );
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+});
+
+test("hides immaterial blocks behind a toggle (REQ-DIFF-6, REQ-FILT-7)", async () => {
+  const page = await context.newPage();
+  await open(page);
+  const dialog = page.getByRole("dialog", { name: "GitHub Focused Diff" });
+  await expect(dialog.locator("tr.placeholder")).toHaveText(
+    "Hidden import reorder: 2 removed, 2 added",
+  );
+  await expect(dialog.locator("tr.add").filter({ hasText: "import { Tax }" })).toHaveCount(0);
+
+  const toggle = dialog.getByRole("button", { name: "Show hidden changes" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  const pressed = dialog.getByRole("button", { name: "Hide hidden changes" });
+  await expect(pressed).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator("tr.hiddenlabel")).toHaveText("Import reorder (2 removed, 2 added)");
+  await expect(dialog.locator("tr.add").filter({ hasText: "import { Tax }" })).toHaveCount(1);
+  await expect(dialog.locator('[role="status"]')).toHaveText(
+    "Showing all 4 changed blocks, hidden ones labeled.",
+  );
+  const results = await new AxeBuilder({ page }).include("#gfd-host").analyze();
+  expect(results.violations).toEqual([]);
+
+  await pressed.click();
+  await expect(dialog.locator("tr.placeholder")).toHaveCount(1);
 });
 
 test("tells a signed-out user how to fix it and allows retry (REQ-PAGE-5)", async () => {

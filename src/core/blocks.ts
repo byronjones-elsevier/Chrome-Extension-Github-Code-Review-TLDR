@@ -14,7 +14,15 @@ export interface Block {
   end: number;
   removed: string[];
   added: string[];
+  /** Old and new line numbers covered by the removed and added lines. */
+  oldRange: NumberRange | null;
+  newRange: NumberRange | null;
   verdict: Verdict;
+}
+
+export interface NumberRange {
+  start: number;
+  end: number;
 }
 
 export interface LineRange {
@@ -23,19 +31,43 @@ export interface LineRange {
   end: number;
 }
 
+/**
+ * One displayed row of a section. A `hidden` row stands for an immaterial block:
+ * a one-line placeholder in the focused view, or the label above its lines when
+ * hidden changes are shown (`expanded`).
+ */
+export type SectionRow =
+  | { kind: "line"; line: DiffLine }
+  | {
+      kind: "hidden";
+      category: Category;
+      removed: number;
+      added: number;
+      expanded: boolean;
+    };
+
 /** A group of material blocks with surrounding context (REQ-DIFF-3). */
 export interface Section {
   key: string;
   fileIndex: number;
   hunkIndex: number;
   filePath: string;
+  /** Range of the displayed lines (hidden blocks excluded in the focused view). */
   range: LineRange;
+  /** The displayed lines, without placeholder rows. */
   lines: DiffLine[];
+  rows: SectionRow[];
   blocks: Block[];
 }
 
 export function filePathOf(file: FileDiff): string {
   return file.newPath ?? file.oldPath ?? "(unknown path)";
+}
+
+function widen(range: NumberRange | null, value: number | undefined): NumberRange | null {
+  if (value === undefined) return range;
+  if (range === null) return { start: value, end: value };
+  return { start: Math.min(range.start, value), end: Math.max(range.end, value) };
 }
 
 /** Finds every change block in one file. All verdicts start as material. */
@@ -56,12 +88,20 @@ export function findBlocks(file: FileDiff, fileIndex: number): Block[] {
           end: index,
           removed: [],
           added: [],
+          oldRange: null,
+          newRange: null,
           verdict: { material: true },
         };
         blocks.push(current);
       }
       current.end = index + 1;
-      (line.kind === "del" ? current.removed : current.added).push(line.text);
+      if (line.kind === "del") {
+        current.removed.push(line.text);
+        current.oldRange = widen(current.oldRange, line.oldNo);
+      } else {
+        current.added.push(line.text);
+        current.newRange = widen(current.newRange, line.newNo);
+      }
     });
   });
   return blocks;
@@ -77,26 +117,32 @@ function rangeOf(lines: DiffLine[]): LineRange {
 }
 
 /**
- * Groups the material blocks of one file into sections. Blocks merge when the
- * unchanged gap between them is at most `2 * contextLines`; blocks in different
- * hunks never merge because the lines between hunks are unknown.
+ * Groups blocks of one file into sections. Blocks merge when the unchanged gap
+ * between them is at most `2 * contextLines`; blocks in different hunks never
+ * merge because the lines between hunks are unknown.
+ *
+ * With `includeHidden` false (the focused view) only material blocks anchor a
+ * section and immaterial blocks inside a window collapse to one placeholder
+ * row. With it true every block anchors a section and immaterial blocks show
+ * their lines under a category label (REQ-DIFF-6, REQ-FILT-7).
  */
 export function buildSections(
   file: FileDiff,
   fileIndex: number,
   blocks: Block[],
   contextLines: number,
+  includeHidden = false,
 ): Section[] {
-  const material = blocks.filter((block) => block.verdict.material);
+  const anchors = blocks.filter((block) => includeHidden || block.verdict.material);
   const groups: Block[][] = [];
-  for (const block of material) {
+  for (const block of anchors) {
     const group = groups.at(-1);
     const previous = group?.at(-1);
     if (
       group !== undefined &&
       previous !== undefined &&
       previous.hunkIndex === block.hunkIndex &&
-      block.start - previous.end <= 2 * contextLines
+      unchangedBetween(blocks, previous, block) <= 2 * contextLines
     ) {
       group.push(block);
     } else {
@@ -108,9 +154,32 @@ export function buildSections(
     const last = group.at(-1);
     const hunk = first === undefined ? undefined : file.hunks[first.hunkIndex];
     if (first === undefined || last === undefined || hunk === undefined) return [];
-    const from = Math.max(0, first.start - contextLines);
-    const to = Math.min(hunk.lines.length, last.end + contextLines);
-    const lines = hunk.lines.slice(from, to);
+    const inHunk = blocks.filter((block) => block.hunkIndex === first.hunkIndex);
+    let from = Math.max(0, first.start - contextLines);
+    let to = Math.min(hunk.lines.length, last.end + contextLines);
+    for (const block of inHunk) {
+      if (block.start < from && from < block.end) from = block.start;
+      if (block.start < to && to < block.end) to = block.end;
+    }
+    const rows: SectionRow[] = [];
+    for (let index = from; index < to; index++) {
+      const covering = inHunk.find((block) => block.start <= index && index < block.end);
+      if (covering !== undefined && !covering.verdict.material) {
+        if (index === covering.start) {
+          rows.push({
+            kind: "hidden",
+            category: covering.verdict.category,
+            removed: covering.removed.length,
+            added: covering.added.length,
+            expanded: includeHidden,
+          });
+        }
+        if (!includeHidden) continue;
+      }
+      const line = hunk.lines[index];
+      if (line !== undefined) rows.push({ kind: "line", line });
+    }
+    const lines = rows.flatMap((row) => (row.kind === "line" ? [row.line] : []));
     return [
       {
         key: `${fileIndex}:${first.hunkIndex}:${first.start}`,
@@ -119,8 +188,25 @@ export function buildSections(
         filePath: filePathOf(file),
         range: rangeOf(lines),
         lines,
+        rows,
         blocks: group,
       },
     ];
   });
+}
+
+/** Unchanged lines between two blocks; lines of immaterial blocks in between do not count. */
+function unchangedBetween(blocks: Block[], previous: Block, next: Block): number {
+  let between = next.start - previous.end;
+  for (const block of blocks) {
+    if (
+      block !== previous &&
+      block !== next &&
+      block.start >= previous.end &&
+      block.end <= next.start
+    ) {
+      between -= block.end - block.start;
+    }
+  }
+  return between;
 }

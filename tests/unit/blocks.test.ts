@@ -65,11 +65,45 @@ describe("analyze", () => {
     const result = await analyze(parsed, 3);
     expect(result.files).toBe(2);
     expect(result.total).toBe(4);
-    expect(result.shown).toBe(4);
+    expect(result.shown).toBe(3);
+    expect(result.hidden).toEqual({ ...EMPTY_HIDDEN, importReorder: 1, renamed: 1 });
+    expect(summaryLine(result)).toBe(
+      "Showing 3 of 4 changed blocks in 2 files. Hidden: 1 import reorder, 1 renamed.",
+    );
     expect(result.listings).toEqual([
       { path: "docs/new-name.md", label: "Renamed: docs/old-name.md -> docs/new-name.md" },
       { path: "logo.png", label: "Binary file" },
     ]);
+  });
+
+  it("shows one placeholder for the hidden import block in the focused view (H-10)", async () => {
+    const parsed = parseDiff(readFileSync("tests/fixtures/mixed.diff", "utf8"));
+    const result = await analyze(parsed, 3);
+    const focused = result.sections.find((section) => section.filePath === "src/pricing.ts");
+    expect(focused?.rows[0]).toEqual({
+      kind: "hidden",
+      category: "import-reorder",
+      removed: 2,
+      added: 2,
+      expanded: false,
+    });
+    expect(focused?.range).toEqual({ side: "new", start: 3, end: 10 });
+    expect(focused?.lines.some((line) => line.text.includes("import"))).toBe(false);
+  });
+
+  it("labels and shows the hidden lines in the all-changes view", async () => {
+    const parsed = parseDiff(readFileSync("tests/fixtures/mixed.diff", "utf8"));
+    const result = await analyze(parsed, 3);
+    const all = result.allSections.find((section) => section.filePath === "src/pricing.ts");
+    expect(all?.rows[0]).toMatchObject({
+      kind: "hidden",
+      category: "import-reorder",
+      expanded: true,
+    });
+    expect(
+      all?.lines.filter((line) => line.kind === "add" && line.text.startsWith("import")),
+    ).toHaveLength(2);
+    expect(all?.range.start).toBe(1);
   });
 });
 

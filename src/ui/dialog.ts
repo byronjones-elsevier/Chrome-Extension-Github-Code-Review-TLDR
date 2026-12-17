@@ -1,4 +1,6 @@
 import type { Analysis } from "../core/analyze";
+import type { Section } from "../core/blocks";
+import type { Move, MoveLocation } from "../core/moves";
 import { summaryLine } from "../core/summary";
 import type { DiffError } from "../shared/errors";
 import type { PullRoute } from "../shared/route";
@@ -8,8 +10,8 @@ import { renderSection } from "./render-diff";
 export interface LoadSuccess {
   ok: true;
   analysis: Analysis;
-  /** Section key to the GitHub Files changed URL of that location. */
-  links: ReadonlyMap<string, string>;
+  /** The GitHub Files changed URL of a section's first line. */
+  hrefFor: (section: Section) => string;
   notice?: string;
 }
 
@@ -31,6 +33,66 @@ function colorTheme(): "dark" | "light" {
   const mode = document.documentElement.getAttribute("data-color-mode");
   if (mode === "dark" || mode === "light") return mode;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function buildLayout(details: HTMLDetailsElement[]): HTMLElement {
+  const byFile = new Map<string, HTMLDetailsElement[]>();
+  for (const element of details) {
+    const path = element.dataset["path"] ?? "";
+    byFile.set(path, [...(byFile.get(path) ?? []), element]);
+  }
+  const fileList = h(
+    "ul",
+    { class: "files" },
+    [...byFile.entries()].map(([path, items]) => {
+      const jump = h("button", {
+        class: "linkbtn",
+        text: `${path} (${items.length})`,
+        attrs: { type: "button" },
+      });
+      jump.addEventListener("click", () => {
+        const first = items[0];
+        if (first === undefined) return;
+        first.open = true;
+        first.scrollIntoView({ block: "start" });
+        first.querySelector("summary")?.focus();
+      });
+      return h("li", {}, [jump]);
+    }),
+  );
+  const nav = h("details", { class: "filenav" }, [
+    h("summary", { text: `Files (${byFile.size})` }),
+    fileList,
+  ]);
+  nav.open = window.matchMedia("(min-width: 800px)").matches;
+  return h("div", { class: "layout" }, [
+    h("nav", { attrs: { "aria-label": "Files with changes" } }, [nav]),
+    h("div", { class: "sections" }, details),
+  ]);
+}
+
+function locationText(location: MoveLocation): string {
+  const lines =
+    location.start === location.end ? `${location.start}` : `${location.start}-${location.end}`;
+  return `${location.path}:${lines}`;
+}
+
+function renderMoves(moves: Move[]): HTMLElement {
+  return h("section", { class: "listings", attrs: { "aria-labelledby": "gfd-moves" } }, [
+    h("h3", { id: "gfd-moves", text: "Moved code" }),
+    h(
+      "ul",
+      {},
+      moves.map((move) =>
+        h("li", {}, [
+          h("code", { text: locationText(move.from) }),
+          " moved to ",
+          h("code", { text: locationText(move.to) }),
+          ` (${move.lines} lines)`,
+        ]),
+      ),
+    ),
+  ]);
 }
 
 /** Creates the modal dialog inside the shadow root (REQ-UI-1 to REQ-UI-4, REQ-A11Y-*). */
@@ -81,58 +143,51 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   function showResult(result: LoadSuccess): void {
     const { analysis } = result;
     const summary = summaryLine(analysis);
-    const details = analysis.sections.map((section) =>
-      renderSection(section, result.links.get(section.key) ?? "#"),
-    );
+    const hiddenBlocks = analysis.total - analysis.shown;
+    let showHidden = false;
+    let details: HTMLDetailsElement[] = [];
 
     const expand = h("button", { class: "btn", text: "Expand all", attrs: { type: "button" } });
     const collapse = h("button", { class: "btn", text: "Collapse all", attrs: { type: "button" } });
     expand.addEventListener("click", () => details.forEach((d) => (d.open = true)));
     collapse.addEventListener("click", () => details.forEach((d) => (d.open = false)));
+    const toggle = h("button", {
+      class: "btn",
+      text: "Show hidden changes",
+      attrs: { type: "button", "aria-pressed": "false" },
+    });
 
-    const byFile = new Map<string, HTMLDetailsElement[]>();
-    for (const element of details) {
-      const path = element.dataset["path"] ?? "";
-      byFile.set(path, [...(byFile.get(path) ?? []), element]);
+    const layoutHost = h("div", { class: "layout-host" });
+    function renderLayout(): void {
+      const sections = showHidden ? analysis.allSections : analysis.sections;
+      details = sections.map((section) => renderSection(section, result.hrefFor(section)));
+      layoutHost.replaceChildren(...(details.length > 0 ? [buildLayout(details)] : []));
     }
-    const fileList = h(
-      "ul",
-      { class: "files" },
-      [...byFile.entries()].map(([path, items]) => {
-        const jump = h("button", {
-          class: "linkbtn",
-          text: `${path} (${items.length})`,
-          attrs: { type: "button" },
-        });
-        jump.addEventListener("click", () => {
-          const first = items[0];
-          if (first === undefined) return;
-          first.open = true;
-          first.scrollIntoView({ block: "start" });
-          first.querySelector("summary")?.focus();
-        });
-        return h("li", {}, [jump]);
-      }),
-    );
-    const nav = h("details", { class: "filenav" }, [
-      h("summary", { text: `Files (${byFile.size})` }),
-      fileList,
-    ]);
-    nav.open = window.matchMedia("(min-width: 800px)").matches;
+    toggle.addEventListener("click", () => {
+      showHidden = !showHidden;
+      toggle.setAttribute("aria-pressed", String(showHidden));
+      toggle.textContent = showHidden ? "Hide hidden changes" : "Show hidden changes";
+      renderLayout();
+      status.textContent = showHidden
+        ? `Showing all ${analysis.total} changed blocks, hidden ones labeled.`
+        : `Showing ${analysis.shown} of ${analysis.total} changed blocks.`;
+    });
+    renderLayout();
 
     const children: Node[] = [h("p", { class: "summary", text: summary })];
     if (result.notice !== undefined) {
       children.push(h("p", { class: "notice", text: result.notice, attrs: { role: "note" } }));
     }
-    if (details.length > 0) {
-      children.push(h("div", { class: "toolbar" }, [expand, collapse]));
+    if (analysis.sections.length > 0 || hiddenBlocks > 0) {
       children.push(
-        h("div", { class: "layout" }, [
-          h("nav", { attrs: { "aria-label": "Files with changes" } }, [nav]),
-          h("div", { class: "sections" }, details),
+        h("div", { class: "toolbar" }, [
+          ...(analysis.sections.length > 0 || hiddenBlocks > 0 ? [expand, collapse] : []),
+          ...(hiddenBlocks > 0 ? [toggle] : []),
         ]),
       );
     }
+    children.push(layoutHost);
+    if (analysis.moves.length > 0) children.push(renderMoves(analysis.moves));
     if (analysis.listings.length > 0) {
       children.push(
         h("section", { class: "listings", attrs: { "aria-labelledby": "gfd-listings" } }, [
