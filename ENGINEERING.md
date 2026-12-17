@@ -248,8 +248,15 @@ settings. Precedence when several match is given in section 5.4.
   still appear in the local focused diff, marked "Excluded from AI".
 - REQ-SEC-4 (key custody): API keys MUST be stored only in
   `chrome.storage.local` under `secrets`, with access level
-  `TRUSTED_CONTEXTS` so content scripts cannot read it. Only the service worker
-  reads keys. Keys MUST NOT appear in messages to content scripts, logs,
+  `TRUSTED_CONTEXTS` so content scripts cannot read it. The level applies to the
+  whole `storage.local` area, so the content script receives the settings it needs
+  (filters, context lines) from the service worker through the `settings` message.
+  Only the service worker reads keys; the options page writes and deletes them
+  through worker messages and learns only whether a key exists. If the browser
+  cannot apply the access restriction, the worker refuses persistent keys
+  (fail closed); session keys remain allowed. Key writes are serialized and write the new copy
+  before removing the old one. Importing settings drops keys whose provider was
+  removed or now points at a different origin. Keys MUST NOT appear in messages to content scripts, logs,
   errors, exports, or the DOM. The options page shows only a masked value and
   supports replace and delete.
 - REQ-SEC-5 (key persistence): Each provider form has a checkbox "Remember API
@@ -385,7 +392,7 @@ consent is stored as `repoConsent: Record<"owner/repo", "allow" | "deny">`.
 | `baseUrl` | Parses as URL; scheme `https`, or `http` only for host `localhost` or `127.0.0.1`; no credentials, query, or fragment; trailing slash stripped | "Enter a valid https URL (http is allowed only for localhost)." |
 | `model` | Non-empty, no whitespace | "Enter a model name." |
 | `name` | 1..60 chars, unique | "Enter a unique name (1 to 60 characters)." |
-| `extraHeaders` | Names match `^[A-Za-z0-9-]+$`; names `Authorization`, `x-api-key`, `Host`, `Cookie` rejected (set via key field) | "Header name not allowed." |
+| `extraHeaders` | Names match `^[A-Za-z0-9-]+$`; names `Authorization`, `x-api-key`, `Host`, `Cookie`, and any name containing `key`, `token`, `secret`, `auth`, `password`, `credential`, `cookie`, or `session` rejected (credentials go through the key field so they stay out of settings and exports) | "Header name not allowed." |
 | `maxOutputTokens` | Integer in range | "Enter a whole number from 256 to 16000." |
 | `temperature` | Number in range | "Enter a number from 0 to 1." |
 
@@ -475,10 +482,21 @@ Diff error codes: `github_access`, `github_network`, `github_server`,
 | `explain` | content to worker | `{requestId, providerId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}` |
 | `cancel` | content to worker | `{requestId}` | none |
 | `ping` | content to worker | none, every 20 s while requests are in flight | `pong` |
+| `setActiveProvider` | content to worker | `{providerId}` | `{ok: true}` or `{ok: false, error}`; the provider must exist; applies to the next run (REQ-PROV-6) |
 | `providers` | content to worker | none | `{active: {id, name, model, host}, all: [{id, name, model, host}]}` (never keys) |
+| `settings` | content to worker | none | `{ok: true, settings: {filters, contextLines}}`, the non-secret subset the page needs |
+| `keyStatus` | options to worker | none | `{ok: true, status: {providerId: true}}` for providers with a stored key |
+| `setKey` | options to worker | `{providerId, persistence, key?}` | `{ok: true}`; without `key` the stored key moves to the other storage area |
+| `deleteKey` | options to worker | `{providerId}` | `{ok: true}` |
+| `testConnection` | options to worker | `{providerId}` | `{ok: true, durationMs}` or `{ok: false, error: {code, message}}` |
+
+The worker answers `settings` and `providers` only to this extension's content
+scripts on `github.com`, and `keyStatus`, `setKey`, `deleteKey`, and
+`testConnection` only to the options page (sender id and URL are checked). Every
+message is validated with zod and ignored when malformed.
 
 Error codes: `no_provider`, `no_permission`, `no_consent`, `auth`, `rate_limit`,
-`timeout`, `network`, `bad_output`, `server`, `cancelled`.
+`timeout`, `network`, `bad_request`, `bad_output`, `server`, `cancelled`.
 
 ### 3.6 Provider HTTP contracts
 
@@ -494,6 +512,13 @@ Error codes: `no_provider`, `no_permission`, `no_consent`, `auth`, `rate_limit`,
   because the service worker has host permission. A spike in milestone M3
   confirms this, and the adapter adds the header only if that spike proves it
   necessary.
+Status (M3): the adapter does not send the header and its tests assert that. A
+run against the real Anthropic API needs the owner's key, so "Test connection"
+with a real key is the remaining confirmation (HANDOFF H-4).
+
+Every provider request is sent with credentials omitted and redirects refused,
+so a key can only reach the provider's own origin (REQ-PROV-5). A 400 other
+than the `response_format` case is not retried.
 
 **OpenAI-compatible** (`kind: openai-compatible`):
 `POST {baseUrl}/chat/completions` (so the base URL includes the version segment,
@@ -905,10 +930,15 @@ src/ai/orchestrator.ts    Batching, concurrency, cache, cancel
 src/ai/prompt.ts          System and user prompt builders, promptVersion
 src/ai/schema.ts          zod schemas and JSON Schema export
 src/ai/cache.ts           IndexedDB cache
-src/background/service-worker.ts   Port server
+src/background/service-worker.ts   Message listeners and storage access level
+src/background/admin.ts   Settings, provider, key, and test-connection messages
+src/background/llm.ts     Provider request, timeout, error mapping, json_schema fallback
+src/background/adapters/types.ts  Adapter interface and request types
 src/background/adapters/anthropic.ts
 src/background/adapters/openai-compatible.ts
 src/background/errors.ts  Error mapping to codes and messages
+src/content/settings-client.ts  Asks the worker for filters and context lines
+src/options/fields.ts, provider-form.ts, settings-form.ts, options.css  Settings page parts
 src/content/index.ts      Entry point
 src/content/page.ts       Route and button handling
 src/background/diff-fetch.ts  .diff fetch, size cap, error mapping
@@ -1001,6 +1031,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |
 | Timeout | `timeout` | "{providerName} did not respond in time." |
 | `fetch` TypeError | `network` | "Could not reach {host}. Check the URL, your network or proxy, and the certificate." |
+| Other 4xx from provider (bad model name or URL) | `bad_request` | "{providerName} rejected the request (status {status}). Check the model name and base URL." |
 | Invalid model output after repair | `bad_output` | "Explanation unavailable." |
 | 5xx | `server` | "{providerName} returned a server error." |
 | User cancel | `cancelled` | none |
@@ -1038,10 +1069,7 @@ Pinned at M0 and M1 (2026-12-17):
 | `@types/chrome`, `@types/node` | 0.3.10, 26.6.12 | dev | Extension API and test-time Node types |
 | `@playwright/test` | 1.66.0 | dev | End-to-end tests with the built extension loaded (M1) |
 | `@axe-core/playwright` | 4.14.1 | dev | Automated accessibility checks in those tests (M1) |
-
-Added when first used, with exact pins recorded here in the same change: `zod`
-(runtime, M3: validation of settings, messages, and model output per
-`typescript.md`).
+| `zod` | 4.6.7 | runtime | Validation of settings, messages, and (M4) model output per `typescript.md` (M3) |
 
 There is no UI framework and no diff library: the parser and lexer are small,
 pure, and fully tested here, and the runtime bundle stays dependency-light
@@ -1144,6 +1172,15 @@ The test cookie is `SameSite=Lax`, so a passing run also shows that the service
 worker's request carries such cookies. This is evidence from a local stand-in. The
 owner also confirmed the same behavior manually on a private repository on
 2026-12-17.
+
+Settings tests use a local HTTP stand-in for a provider (`fake-provider.ts`).
+Playwright cannot answer Chrome's permission prompt, so the `--e2e` build adds
+`http://127.0.0.1/*` and `http://localhost/*` to `host_permissions` of
+`dist-e2e/manifest.json`; the shipped manifest keeps them optional and the
+manifest spec test still reads `src/manifest.json`. One test reads
+`chrome.storage.local` from the content script's isolated world over the Chrome
+DevTools Protocol and shows that the read is denied; it fails if the access
+level is removed.
 
 ### 11.2 Realistic data
 

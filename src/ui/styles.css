@@ -313,3 +313,19 @@ tr.hiddenlabel td {
 tr.hiddenlabel td {
   border-top: 1px dashed var(--border);
 }
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.provider-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.muted {
+  color: var(--muted);
+}

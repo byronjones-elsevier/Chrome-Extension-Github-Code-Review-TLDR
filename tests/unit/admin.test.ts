@@ -1,0 +1,212 @@
+import { describe, expect, it, vi } from "vitest";
+import { handleAdminMessage, type AdminDeps } from "../../src/background/admin";
+import { defaultSettings, type Provider } from "../../src/shared/settings";
+import { saveSettings, storeKey, type AreaLike, type Areas } from "../../src/shared/storage";
+
+const OPTIONS = "chrome-extension://abc/options.html";
+
+function fakeArea(): AreaLike {
+  const data: Record<string, unknown> = {};
+  return {
+    get: (key) => Promise.resolve(key in data ? { [key]: structuredClone(data[key]) } : {}),
+    set: (items) => {
+      Object.assign(data, structuredClone(items));
+      return Promise.resolve();
+    },
+  };
+}
+
+const provider: Provider = {
+  id: "p1",
+  name: "Claude",
+  kind: "anthropic",
+  baseUrl: "https://api.anthropic.com",
+  model: "m",
+  extraHeaders: {},
+  maxOutputTokens: 2048,
+  temperature: 0.2,
+  keyPersistence: "persistent",
+};
+
+async function deps(overrides: Partial<AdminDeps> = {}): Promise<AdminDeps> {
+  const areas: Areas = { local: fakeArea(), session: fakeArea() };
+  const settings = defaultSettings();
+  settings.providers = [provider];
+  settings.activeProviderId = "p1";
+  settings.filters.formatting = false;
+  await saveSettings(areas, settings);
+  await storeKey(areas, "p1", "persistent", "sk-secret");
+  return {
+    extensionId: "abc",
+    optionsUrl: OPTIONS,
+    areas,
+    hasPermission: () => Promise.resolve(true),
+    storageRestricted: () => Promise.resolve(true),
+    ...overrides,
+  };
+}
+
+const page = { id: "abc", url: "https://github.com/o/r/pull/1" };
+const options = { id: "abc", url: OPTIONS };
+
+describe("page messages", () => {
+  it("serves the settings the page needs and nothing else", async () => {
+    const reply = await handleAdminMessage({ type: "settings" }, page, await deps());
+    const value = await reply;
+    expect(value).toMatchObject({
+      ok: true,
+      settings: { filters: { formatting: false }, contextLines: 3 },
+    });
+    expect(JSON.stringify(value)).not.toContain("sk-secret");
+    expect(JSON.stringify(value)).not.toContain("anthropic");
+  });
+
+  it("lists providers without keys or URLs beyond the host", async () => {
+    const value = await handleAdminMessage({ type: "providers" }, page, await deps());
+    expect(value).toEqual({
+      ok: true,
+      active: { id: "p1", name: "Claude", model: "m", host: "api.anthropic.com" },
+      all: [{ id: "p1", name: "Claude", model: "m", host: "api.anthropic.com" }],
+    });
+  });
+
+  it("ignores senders that are not this extension's github.com pages", async () => {
+    const d = await deps();
+    expect(handleAdminMessage({ type: "settings" }, { id: "other", url: page.url }, d)).toBeNull();
+    expect(
+      handleAdminMessage({ type: "settings" }, { id: "abc", url: "https://evil.example/" }, d),
+    ).toBeNull();
+    expect(handleAdminMessage({ type: "settings" }, { id: "abc" }, d)).toBeNull();
+  });
+});
+
+describe("admin messages", () => {
+  it("serves key operations only to the options page", async () => {
+    const d = await deps();
+    expect(handleAdminMessage({ type: "keyStatus" }, page, d)).toBeNull();
+    expect(
+      handleAdminMessage(
+        { type: "setKey", providerId: "p1", persistence: "session", key: "x" },
+        page,
+        d,
+      ),
+    ).toBeNull();
+    expect(
+      handleAdminMessage(
+        { type: "keyStatus" },
+        { id: "abc", url: "chrome-extension://abc/other.html" },
+        d,
+      ),
+    ).toBeNull();
+    expect(await handleAdminMessage({ type: "keyStatus" }, options, d)).toEqual({
+      ok: true,
+      status: { p1: true },
+    });
+  });
+
+  it("sets, moves, and deletes keys", async () => {
+    const d = await deps();
+    await handleAdminMessage(
+      { type: "setKey", providerId: "p1", persistence: "session" },
+      options,
+      d,
+    );
+    expect(await handleAdminMessage({ type: "keyStatus" }, options, d)).toEqual({
+      ok: true,
+      status: { p1: true },
+    });
+    await handleAdminMessage({ type: "deleteKey", providerId: "p1" }, options, d);
+    expect(await handleAdminMessage({ type: "keyStatus" }, options, d)).toEqual({
+      ok: true,
+      status: {},
+    });
+  });
+
+  it("rejects malformed messages", async () => {
+    const d = await deps();
+    expect(
+      handleAdminMessage({ type: "setKey", providerId: "", persistence: "x" }, options, d),
+    ).toBeNull();
+    expect(handleAdminMessage({ type: "nope" }, options, d)).toBeNull();
+    expect(handleAdminMessage("text", options, d)).toBeNull();
+  });
+});
+
+describe("testConnection (REQ-PROV-4)", () => {
+  it("sends a fixed prompt with the stored key and reports latency", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ content: [{ type: "text", text: "OK" }] })));
+    const d = await deps({ fetchImpl });
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "p1" },
+      options,
+      d,
+    );
+    expect(result).toMatchObject({ ok: true });
+    const init = fetchImpl.mock.calls[0]?.[1] as RequestInit;
+    expect((init.headers as Record<string, string>)["x-api-key"]).toBe("sk-secret");
+    const body = JSON.parse(init.body as string) as {
+      system: string;
+      messages: { content: string }[];
+    };
+    expect(body.messages[0]?.content).toBe("Reply with the single word OK.");
+    expect(JSON.stringify(result)).not.toContain("sk-secret");
+  });
+
+  it("reports a missing permission without calling the provider (REQ-PROV-3)", async () => {
+    const fetchImpl = vi.fn();
+    const d = await deps({ fetchImpl, hasPermission: () => Promise.resolve(false) });
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "p1" },
+      options,
+      d,
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "no_permission",
+        message: "Permission needed for api.anthropic.com. Open settings and re-save the provider.",
+      },
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("reports an unknown provider", async () => {
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "zzz" },
+      options,
+      await deps(),
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "no_provider" } });
+  });
+});
+
+describe("review fixes", () => {
+  it("switches the active provider from a page and rejects unknown ids", async () => {
+    const d = await deps();
+    expect(
+      await handleAdminMessage({ type: "setActiveProvider", providerId: "p1" }, page, d),
+    ).toEqual({
+      ok: true,
+    });
+    const bad = await handleAdminMessage({ type: "setActiveProvider", providerId: "zz" }, page, d);
+    expect(bad).toMatchObject({ ok: false, error: { code: "no_provider" } });
+  });
+
+  it("refuses to save a persistent key when storage is not restricted, but allows a session key", async () => {
+    const d = await deps({ storageRestricted: () => Promise.resolve(false) });
+    const persistent = await handleAdminMessage(
+      { type: "setKey", providerId: "p1", key: "sk-new", persistence: "persistent" },
+      options,
+      d,
+    );
+    expect(persistent).toMatchObject({ ok: false, error: { code: "storage_unrestricted" } });
+    const session = await handleAdminMessage(
+      { type: "setKey", providerId: "p1", key: "sk-new", persistence: "session" },
+      options,
+      d,
+    );
+    expect(session).toEqual({ ok: true });
+  });
+});

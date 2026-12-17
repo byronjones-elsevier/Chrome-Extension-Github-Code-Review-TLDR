@@ -1,0 +1,313 @@
+import AxeBuilder from "@axe-core/playwright";
+import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startFakeGitHub, type FakeGitHub } from "./fake-github";
+import { startFakeProvider, type FakeProvider } from "./fake-provider";
+
+const extension = path.resolve("dist-e2e");
+const KEY = "sk-test-key-123456";
+
+let github: FakeGitHub;
+let provider: FakeProvider;
+let context: BrowserContext;
+let optionsUrl: string;
+
+test.beforeAll(async () => {
+  github = await startFakeGitHub();
+  provider = await startFakeProvider();
+  context = await chromium.launchPersistentContext(
+    mkdtempSync(path.join(tmpdir(), "gfd-profile-")),
+    {
+      channel: "chromium",
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        `--host-resolver-rules=MAP github.com 127.0.0.1:${github.port}, MAP patch-diff.githubusercontent.com 127.0.0.1:${github.port}`,
+        "--ignore-certificate-errors",
+        "--no-proxy-server",
+      ],
+    },
+  );
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  optionsUrl = `${/^chrome-extension:\/\/[^/]+/.exec(worker.url())?.[0] ?? ""}/options.html`;
+});
+
+test.afterAll(async () => {
+  await context.close();
+  await provider.close();
+  await github.close();
+});
+
+test.beforeEach(async () => {
+  provider.requests.length = 0;
+  provider.acceptKey = undefined;
+  const worker = context.serviceWorkers()[0];
+  await worker?.evaluate(() => chrome.storage.local.clear());
+  await worker?.evaluate(() => chrome.storage.session.clear());
+});
+
+async function openOptions(): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(optionsUrl);
+  await expect(page.getByRole("heading", { name: "AI providers" })).toBeVisible();
+  return page;
+}
+
+async function addProvider(
+  page: Page,
+  options: { name?: string; kind?: string; url?: string; key?: string; remember?: boolean } = {},
+): Promise<void> {
+  await page.getByRole("button", { name: "Add provider" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(options.name ?? "Local Claude");
+  if (options.kind !== undefined) await page.getByLabel("Provider type").selectOption(options.kind);
+  await page.getByLabel("Base URL").fill(options.url ?? `http://127.0.0.1:${provider.port}`);
+  await page.getByLabel("Model").fill("test-model");
+  if (options.key !== undefined)
+    await page.getByLabel("API key", { exact: true }).fill(options.key);
+  if (options.remember === false)
+    await page.getByLabel("Remember API key on this device").uncheck();
+  await page.getByRole("button", { name: "Save provider" }).click();
+}
+
+test("adds a provider, stores the key out of sight, and tests the connection (REQ-PROV-*, REQ-SEC-4)", async () => {
+  const page = await openOptions();
+  await addProvider(page, { key: KEY });
+  const item = page.locator("li.provider", { hasText: "Local Claude" });
+  await expect(item).toContainText("Key saved (kept on this device)");
+  await expect(item).toContainText("Access granted");
+  await expect(item).toContainText("Active");
+  expect(await page.content()).not.toContain(KEY);
+
+  await item.getByRole("button", { name: /Test connection/ }).click();
+  await expect(item.locator(".result")).toHaveText(/^Connected in \d+ ms\.$/);
+  const [request] = provider.requests;
+  expect(request?.path).toBe("/v1/messages");
+  expect(request?.headers["x-api-key"]).toBe(KEY);
+  expect(request?.headers["anthropic-version"]).toBe("2023-06-01");
+  expect(request?.headers["anthropic-dangerous-direct-browser-access"]).toBeUndefined();
+  expect(request?.body).toContain("Reply with the single word OK.");
+  expect(request?.body).not.toContain("octo");
+});
+
+test("reports a rejected key with the mapped message (section 8)", async () => {
+  provider.acceptKey = "the-right-key";
+  const page = await openOptions();
+  await addProvider(page, { key: KEY });
+  const item = page.locator("li.provider");
+  await item.getByRole("button", { name: /Test connection/ }).click();
+  await expect(item.locator(".result")).toHaveText("Local Claude rejected the API key.");
+});
+
+test("works with no key for a local gateway and custom headers (REQ-SEC-9)", async () => {
+  const page = await openOptions();
+  await page.getByRole("button", { name: "Add provider" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Gateway");
+  await page.getByLabel("Provider type").selectOption("openai-compatible");
+  await page.getByLabel("Base URL").fill(`http://127.0.0.1:${provider.port}/v1`);
+  await page.getByLabel("Model").fill("m");
+  await page.getByLabel("Extra headers").fill("X-Team: platform");
+  await page.getByRole("button", { name: "Save provider" }).click();
+  const item = page.locator("li.provider");
+  await expect(item).toContainText("No key");
+  await item.getByRole("button", { name: /Test connection/ }).click();
+  await expect(item.locator(".result")).toHaveText(/^Connected in/);
+  const [request] = provider.requests;
+  expect(request?.path).toBe("/v1/chat/completions");
+  expect(request?.headers["authorization"]).toBeUndefined();
+  expect(request?.headers["x-team"]).toBe("platform");
+});
+
+test("keeps a session-only key out of persistent storage (REQ-SEC-5)", async () => {
+  const page = await openOptions();
+  await addProvider(page, { key: KEY, remember: false });
+  await expect(page.locator("li.provider")).toContainText("until the browser closes");
+  const worker = context.serviceWorkers()[0];
+  const stored = await worker?.evaluate(async () => ({
+    local: await chrome.storage.local.get(null),
+    session: await chrome.storage.session.get(null),
+  }));
+  expect(JSON.stringify(stored?.local)).not.toContain(KEY);
+  expect(JSON.stringify(stored?.session)).toContain(KEY);
+});
+
+test("validates provider fields with the spec's messages (section 3.2)", async () => {
+  const page = await openOptions();
+  await page.getByRole("button", { name: "Add provider" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Bad");
+  await page.getByLabel("Base URL").fill("http://example.com");
+  await page.getByLabel("Model").fill("two words");
+  await page.getByLabel("Extra headers").fill("Authorization: x");
+  await page.getByRole("button", { name: "Save provider" }).click();
+  await expect(page.locator("#p-url-error")).toHaveText(
+    "Enter a valid https URL (http is allowed only for localhost).",
+  );
+  await expect(page.locator("#p-model-error")).toHaveText("Enter a model name.");
+  await expect(page.locator("#p-headers-error")).toHaveText("Header name not allowed.");
+  await expect(page.getByLabel("Base URL")).toBeFocused();
+  expect(provider.requests).toHaveLength(0);
+});
+
+test("exports without keys and rejects an invalid import (REQ-CFG-3)", async () => {
+  const page = await openOptions();
+  await addProvider(page, { key: KEY });
+  await expect(page.locator("li.provider")).toContainText("Key saved");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export settings" }).click();
+  const file = await (await download).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of file) chunks.push(chunk as Buffer);
+  const text = Buffer.concat(chunks).toString("utf8");
+  expect(text).toContain("Local Claude");
+  expect(text).not.toContain(KEY);
+
+  await page.locator("#import-file").setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, diff: { contextLines: 99 } })),
+  });
+  await expect(page.locator("#status")).toHaveText(
+    "Nothing was imported. Check these sections: diff.",
+  );
+  await page.locator("#import-file").setInputFiles({
+    name: "null.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("null"),
+  });
+  await expect(page.locator("#status")).toHaveText(
+    "Nothing was imported. Check these sections: settings.",
+  );
+  await expect(page.locator("li.provider")).toHaveCount(1);
+});
+
+test("falls back per key and names it without values (REQ-CFG-2)", async () => {
+  const worker = context.serviceWorkers()[0];
+  await worker?.evaluate(() =>
+    chrome.storage.local.set({
+      settings: { diff: { contextLines: 987 }, filters: { comment: false } },
+    }),
+  );
+  const page = await openOptions();
+  const notice = page.locator(".notice");
+  await expect(notice).toContainText("reset to their defaults: diff.");
+  await expect(notice).not.toContainText("987");
+  await expect(page.getByLabel("Comment-only changes")).not.toBeChecked();
+  await expect(page.getByLabel("Context lines around each change")).toHaveValue("3");
+});
+
+test("filter settings reach the dialog through the service worker (REQ-CFG-1)", async () => {
+  await context.addCookies([
+    {
+      name: "user_session",
+      value: "1",
+      domain: "github.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const options = await openOptions();
+  await options.getByLabel("Import reordering").uncheck();
+  await options.getByLabel("Context lines around each change").fill("1");
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/files");
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  await expect(page.locator(".summary")).toHaveText(
+    "Showing 4 of 4 changed blocks in 2 files. Hidden: 1 renamed.",
+  );
+});
+
+test("the dialog shows the active provider and switches it (REQ-PROV-6)", async () => {
+  await context.addCookies([
+    {
+      name: "user_session",
+      value: "1",
+      domain: "github.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const options = await openOptions();
+  await addProvider(options, { name: "First" });
+  await addProvider(options, { name: "Second" });
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/files");
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  const select = page.getByLabel("AI provider");
+  await expect(select).toContainText("Second");
+  await select.selectOption({ label: "Second (test-model)" });
+  await expect(page.getByRole("status").first()).toContainText("Provider changed");
+  await options.reload();
+  await expect(options.locator("li.provider", { hasText: "Second" })).toContainText("Active");
+});
+
+test("shows a field error for an out-of-range limit (REQ-A11Y-7)", async () => {
+  const page = await openOptions();
+  await page.getByLabel("Request timeout (milliseconds)").fill("4999");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByLabel("Request timeout (milliseconds)")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(page.getByLabel("Request timeout (milliseconds)")).toBeFocused();
+  await expect(page.getByLabel("Parallel requests")).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("has no accessibility violations on the settings page (REQ-A11Y-*)", async () => {
+  const page = await openOptions();
+  await addProvider(page, { key: KEY });
+  await page.getByRole("button", { name: "Add provider" }).click();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("a content script cannot read stored keys or settings (REQ-SEC-4)", async () => {
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  await expect(options.locator("li.provider")).toContainText("Key saved");
+
+  await context.addCookies([
+    {
+      name: "user_session",
+      value: "1",
+      domain: "github.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const isolated: number[] = [];
+  cdp.on("Runtime.executionContextCreated", (event) => {
+    const aux = event.context.auxData as { type?: string } | undefined;
+    if (aux?.type === "isolated" && event.context.origin.startsWith("chrome-extension://")) {
+      isolated.push(event.context.id);
+    }
+  });
+  await cdp.send("Runtime.enable");
+  await page.goto("https://github.com/octo/repo/pull/8/files");
+  await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
+  expect(isolated.length).toBeGreaterThan(0);
+
+  const contextId = isolated.at(-1);
+  if (contextId === undefined) throw new Error("no content script context");
+  const attempt = await cdp.send("Runtime.evaluate", {
+    contextId,
+    awaitPromise: true,
+    returnByValue: true,
+    expression: `chrome.storage.local.get(null).then(
+      (items) => JSON.stringify(items),
+      (error) => "DENIED: " + String(error && error.message),
+    )`,
+  });
+  const value = String(attempt.result.value ?? attempt.exceptionDetails?.text ?? "");
+  expect(value).not.toContain(KEY);
+  expect(value).not.toContain("secrets");
+  expect(value).not.toContain("Local Claude");
+});

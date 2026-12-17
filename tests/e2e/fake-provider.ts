@@ -1,0 +1,60 @@
+import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+export interface RecordedRequest {
+  method: string;
+  path: string;
+  headers: IncomingHttpHeaders;
+  body: string;
+}
+
+export interface FakeProvider {
+  port: number;
+  requests: RecordedRequest[];
+  /** Key the server accepts; any other key gets a 401. Undefined accepts everything. */
+  acceptKey: string | undefined;
+  close: () => Promise<void>;
+}
+
+/** A local stand-in for an Anthropic or OpenAI-compatible endpoint. */
+export async function startFakeProvider(): Promise<FakeProvider> {
+  const requests: RecordedRequest[] = [];
+  const state: { acceptKey: string | undefined } = { acceptKey: undefined };
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push({
+        method: req.method ?? "",
+        path: req.url ?? "",
+        headers: req.headers,
+        body: Buffer.concat(chunks).toString("utf8"),
+      });
+      const sent =
+        req.headers["x-api-key"] ?? req.headers["authorization"]?.toString().replace("Bearer ", "");
+      if (state.acceptKey !== undefined && sent !== state.acceptKey) {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "invalid key" } }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.url === "/v1/messages") {
+        res.end(JSON.stringify({ content: [{ type: "text", text: "OK" }] }));
+      } else {
+        res.end(JSON.stringify({ choices: [{ message: { content: "OK" } }] }));
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    port: (server.address() as AddressInfo).port,
+    requests,
+    get acceptKey() {
+      return state.acceptKey;
+    },
+    set acceptKey(value) {
+      state.acceptKey = value;
+    },
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
