@@ -20,7 +20,12 @@ const unreachable: ExplainReply = {
  * request is in flight a ping every 20 s keeps the worker alive. A cancel
  * resolves the request at once and tells the worker to abort it.
  */
-export function createLlmClient(providerId: string, repo: string): LlmClient {
+export function createLlmClient(
+  providerId: string,
+  endpoint: string,
+  repo: string,
+  dialogId: string,
+): LlmClient {
   let port: chrome.runtime.Port | null = null;
   const waiting = new Map<string, (reply: ExplainReply) => void>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -96,6 +101,8 @@ export function createLlmClient(providerId: string, repo: string): LlmClient {
             type: "explain",
             requestId,
             providerId,
+            endpoint,
+            dialogId,
             repo,
             system: request.system,
             user: request.user,

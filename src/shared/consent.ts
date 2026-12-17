@@ -69,9 +69,29 @@ async function liveGrants(areas: Areas, now: number): Promise<Record<string, num
   return grants;
 }
 
-/** "Send once": allowed for this repository until the dialog ends it or the grant lapses. */
-export function grantOnce(areas: Areas, repo: string, now: number = Date.now()): Promise<void> {
+/** Identifies one open dialog: the sender's tab plus the dialog's own random id. */
+export function dialogScope(tabId: number | undefined, dialogId: string): string | null {
+  return tabId !== undefined && /^[A-Za-z0-9-]{8,64}$/.test(dialogId)
+    ? `${tabId}:${dialogId}`
+    : null;
+}
+
+function grantKey(scope: string, repo: string): string | null {
   const key = repoKey(repo);
+  return key === null ? null : `${scope}|${key}`;
+}
+
+/**
+ * "Send once": allowed for this repository in one dialog (`scope`) until that
+ * dialog ends it or the grant lapses. Another tab or dialog is not covered.
+ */
+export function grantOnce(
+  areas: Areas,
+  scope: string,
+  repo: string,
+  now: number = Date.now(),
+): Promise<void> {
+  const key = grantKey(scope, repo);
   if (key === null) return Promise.reject(new Error("repository"));
   return serialize(async () => {
     const grants = await liveGrants(areas, now);
@@ -79,10 +99,16 @@ export function grantOnce(areas: Areas, repo: string, now: number = Date.now()):
   });
 }
 
-export function endOnce(areas: Areas, repo: string, now: number = Date.now()): Promise<void> {
+export function endOnce(
+  areas: Areas,
+  scope: string,
+  repo: string,
+  now: number = Date.now(),
+): Promise<void> {
   return serialize(async () => {
     const grants = await liveGrants(areas, now);
-    delete grants[repo.toLowerCase()];
+    const key = grantKey(scope, repo);
+    if (key !== null) delete grants[key];
     await areas.session.set({ [ONCE_KEY]: grants });
   });
 }
@@ -90,12 +116,14 @@ export function endOnce(areas: Areas, repo: string, now: number = Date.now()): P
 /**
  * Whether code from `repo` may be sent now. Settings "allow" and "deny" apply to
  * every repository; under "ask" a repository decision or a live one-time grant
- * decides, and without either the user must be asked (REQ-SEC-1, section 7.2).
+ * for this dialog (`scope`) decides, and without either the user must be asked
+ * (REQ-SEC-1, section 7.2).
  */
 export async function consentFor(
   areas: Areas,
   mode: ConsentMode,
   repo: string,
+  scope: string | null,
   now: number = Date.now(),
 ): Promise<ConsentState> {
   if (mode === "allow") return { state: "granted" };
@@ -105,7 +133,8 @@ export async function consentFor(
   const decision = (await loadRepoConsent(areas))[key];
   if (decision === "deny") return { state: "denied", reason: "repository" };
   if (decision === "allow") return { state: "granted" };
-  return (await liveGrants(areas, now))[key] === undefined
-    ? { state: "ask" }
-    : { state: "granted" };
+  const grant = scope === null ? null : grantKey(scope, repo);
+  return grant !== null && (await liveGrants(areas, now))[grant] !== undefined
+    ? { state: "granted" }
+    : { state: "ask" };
 }

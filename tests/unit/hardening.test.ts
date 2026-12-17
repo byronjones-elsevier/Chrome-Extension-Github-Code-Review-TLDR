@@ -30,7 +30,8 @@ describe("static hardening (REQ-SEC-7, REQ-AI-3, REQ-A11Y-6)", () => {
 
   it("never logs outside the allow-listed helper", () => {
     const hits = sources.filter(
-      (file) => !file.endsWith("log.ts") && /\bconsole\.\w+\s*\(/.test(read(file)),
+      (file) =>
+        file !== path.join("src", "shared", "log.ts") && /\bconsole\.\w+\s*\(/.test(read(file)),
     );
     expect(hits).toEqual([]);
   });

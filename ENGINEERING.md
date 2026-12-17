@@ -480,14 +480,14 @@ Diff error codes: `github_access`, `github_network`, `github_server`,
 
 | Type | Direction | Payload | Response |
 | --- | --- | --- | --- |
-| `explain` | content to worker (port) | `{requestId, providerId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}`. The worker checks consent, origin permission, and size, adds the key, and retries 429 and 5xx (1 s, 2 s, 4 s; `Retry-After` up to 30 s) |
+| `explain` | content to worker (port) | `{requestId, providerId, endpoint, dialogId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}`. The worker checks the endpoint fingerprint, consent, origin permission, and size, adds the key, and retries 429 and 5xx (1 s, 2 s, 4 s; `Retry-After` up to 30 s) |
 | `cancel` | content to worker | `{requestId}` | none; the worker aborts the request and sends no reply |
 | `cacheGet` | content to worker | `{keys: [sha256 hex]}` (at most 1,000) | `{ok: true, entries: {key: {summary, category}}}`; a failure is a miss |
 | `cachePut` | content to worker | `{entries: {key: {summary, category}}}` | `{ok: true}` |
 | `clearCache` | options to worker | none | `{ok: true}` |
-| `consentStatus` | content to worker | `{repo}` | `{ok: true, state: "granted"}`, `{ok: true, state: "ask"}`, or `{ok: true, state: "denied", reason: "settings" or "repository"}` |
-| `setConsent` | content to worker | `{repo, decision: "once" or "always"}` | `{ok: true}`; "once" lasts until `endConsent` or 15 minutes, in `storage.session`; "always" writes `repoConsent` |
-| `endConsent` | content to worker | `{repo}` | `{ok: true}`; sent when the dialog closes |
+| `consentStatus` | content to worker | `{repo, dialogId}` | `{ok: true, state: "granted"}`, `{ok: true, state: "ask"}`, or `{ok: true, state: "denied", reason: "settings" or "repository"}` |
+| `setConsent` | content to worker | `{repo, dialogId, decision: "once" or "always"}` | `{ok: true}`; "once" covers only that dialog in the sender's tab until `endConsent` or 15 minutes, in `storage.session`; "always" writes `repoConsent` |
+| `endConsent` | content to worker | `{repo, dialogId}` | `{ok: true}`; sent when the dialog closes or is disposed |
 | `listConsent` | options to worker | none | `{ok: true, repos: {"owner/repo": "allow" or "deny"}}` |
 | `removeConsent` | options to worker | `{repo}` | `{ok: true}` |
 | `ping` | content to worker | none, every 20 s while requests are in flight | `pong` |
@@ -504,7 +504,7 @@ scripts on `github.com`, and `keyStatus`, `setKey`, `deleteKey`, and
 `testConnection` only to the options page (sender id and URL are checked). Every
 message is validated with zod and ignored when malformed.
 
-Error codes: `no_provider`, `no_permission`, `no_consent`, `auth`, `rate_limit`,
+Error codes: `no_provider`, `no_permission`, `no_consent`, `endpoint_changed`, `auth`, `rate_limit`,
 `timeout`, `network`, `bad_request`, `bad_output`, `server`, `cancelled`.
 
 ### 3.6 Provider HTTP contracts
@@ -803,7 +803,7 @@ can answer (`floor(maxOutputTokens / 220)`). A section larger than the budget is
 truncated with the line `[... truncated ...]`. Small files are never merged
 across files, so a failure affects one file. The confirmation estimate uses the
 same counts. After a failure that every request would repeat (`auth`,
-`no_permission`, `no_consent`, `no_provider`), no further requests are sent and
+`no_permission`, `no_consent`, `endpoint_changed`, `no_provider`), no further requests are sent and
 the unstarted sections show that error.
 
 ### 5.7 Prompt
@@ -1031,13 +1031,24 @@ confirmation of the estimate. "Cancel" sends nothing and offers "Explain more".
 
 - "Always for this repo" writes `repoConsent` (`storage.local`); the options
   page lists these under "Repositories" with a Remove button.
-- "Send once" writes a grant in `storage.session` that the dialog ends when it
-  closes and that lapses after 15 minutes.
+- "Send once" writes a grant in `storage.session`, keyed by the sender's tab,
+  the dialog's random id, and the repository, so another tab or dialog is asked
+  on its own. The dialog ends it when it closes or is disposed (tracked apart
+  from the run controller) and it lapses after 15 minutes.
+- When "Redact secrets before sending" is off, the prompt says the original
+  code, including any secrets, will be sent instead of promising redaction.
+- The approval is bound to the provider's endpoint: the dialog sends a SHA-256
+  fingerprint of the URL it showed, and the worker refuses a changed endpoint
+  with `endpoint_changed`.
+- Cached explanations and "Excluded from AI" markers show even when sending is
+  disabled; only pending network work is blocked.
 
 The service worker enforces consent on every `explain` message (the content
 script is not trusted to have checked): `allow` passes, `deny` blocks, and `ask`
 passes only for a stored `allow` decision or a live one-time grant. A stored
-`deny` for a repository blocks with `no_consent`.
+`deny` for a repository blocks with `no_consent`. Removing a repository
+decision in settings does not change Privacy: under "Always allow" the
+repository is still sent, and the options page says so.
 
 ### 7.3 Prompt injection hardening
 
@@ -1071,6 +1082,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | Parse failure | `parse` | "The diff could not be read. Showing no focused diff." (file listed raw) |
 | No provider configured | `no_provider` | "No AI provider is configured. Open settings to add one." Focused diff still shown |
 | Origin not granted | `no_permission` | "Permission needed for {host}. Open settings and re-save the provider." |
+| Endpoint changed after approval | `endpoint_changed` | "The address of {provider} changed after you approved sending. Close and reopen this dialog to review it." |
 | Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." (a repository decision), or "AI explanations are disabled in settings." (Privacy set to never send) |
 | 401 or 403 from provider | `auth` | "{providerName} rejected the API key." |
 | 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |

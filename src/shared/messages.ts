@@ -23,19 +23,22 @@ export function isDiffRequest(value: unknown): value is DiffRequest {
   );
 }
 
+/** A random id the content script makes for one open dialog; the worker adds the sender's tab. */
+const dialogIdSchema = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
 const repoSchema = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
 
 /** Messages from the content script (github.com), answered with no key material. */
 export const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings") }),
   z.object({ type: z.literal("providers") }),
-  z.object({ type: z.literal("consentStatus"), repo: repoSchema }),
+  z.object({ type: z.literal("consentStatus"), repo: repoSchema, dialogId: dialogIdSchema }),
   z.object({
     type: z.literal("setConsent"),
     repo: repoSchema,
+    dialogId: dialogIdSchema,
     decision: z.enum(["once", "always"]),
   }),
-  z.object({ type: z.literal("endConsent"), repo: repoSchema }),
+  z.object({ type: z.literal("endConsent"), repo: repoSchema, dialogId: dialogIdSchema }),
   z.object({ type: z.literal("setActiveProvider"), providerId: z.string().min(1) }),
   z.object({
     type: z.literal("cacheGet"),
@@ -86,6 +89,9 @@ export const portMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("explain"),
     requestId: z.string().min(1).max(64),
     providerId: z.string().min(1),
+    /** Fingerprint of the endpoint the owner approved; the worker refuses a changed one. */
+    endpoint: z.string().regex(/^[0-9a-f]{64}$/),
+    dialogId: dialogIdSchema,
     repo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
     system: z.string().max(20_000),
     user: z.string().max(2_000_000),
@@ -106,6 +112,8 @@ export interface ProviderSummary {
   name: string;
   model: string;
   host: string;
+  /** SHA-256 of the endpoint URL. The dialog binds the owner's approval to it without seeing the URL. */
+  endpoint: string;
 }
 
 export type SettingsResponse = { ok: true; settings: PageSettings };

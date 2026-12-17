@@ -1,6 +1,7 @@
+import { sha256Hex } from "../core/hash";
 import { OUTPUT_JSON_SCHEMA, SCHEMA_NAME } from "../ai/schema";
 import { portMessageSchema, type PortMessage } from "../shared/messages";
-import { consentFor } from "../shared/consent";
+import { consentFor, dialogScope } from "../shared/consent";
 import { originPattern } from "../shared/settings";
 import { loadSettings, readKey, type Areas } from "../shared/storage";
 import { log } from "../shared/log";
@@ -25,6 +26,7 @@ export async function runExplain(
   message: ExplainMessage,
   signal: AbortSignal,
   deps: ExplainWorkerDeps,
+  tabId?: number,
 ): Promise<ExplainResult> {
   const { settings } = await loadSettings(deps.areas);
   const provider = settings.providers.find((item) => item.id === message.providerId);
@@ -33,7 +35,16 @@ export async function runExplain(
   }
   const host = new URL(provider.baseUrl).host;
   const context = { providerName: provider.name, host };
-  const consent = await consentFor(deps.areas, settings.privacy.consentMode, message.repo);
+  // The owner approved a specific endpoint; if the provider was edited since, ask again.
+  if ((await sha256Hex(provider.baseUrl)) !== message.endpoint) {
+    return { ok: false, error: llmError("endpoint_changed", context) };
+  }
+  const consent = await consentFor(
+    deps.areas,
+    settings.privacy.consentMode,
+    message.repo,
+    dialogScope(tabId, message.dialogId),
+  );
   if (consent.state !== "granted") {
     return { ok: false, error: llmError("no_consent", context) };
   }
@@ -68,7 +79,13 @@ export async function runExplain(
 
 export interface PortLike {
   name: string;
-  sender?: { id?: string | undefined; url?: string | undefined } | undefined;
+  sender?:
+    | {
+        id?: string | undefined;
+        url?: string | undefined;
+        tab?: { id?: number | undefined } | undefined;
+      }
+    | undefined;
   postMessage(message: unknown): void;
   onMessage: { addListener(listener: (message: unknown) => void): void };
   onDisconnect: { addListener(listener: () => void): void };
@@ -94,7 +111,7 @@ export function attachLlmPort(port: PortLike, deps: ExplainWorkerDeps): void {
     } else {
       const controller = new AbortController();
       inFlight.set(message.requestId, controller);
-      void runExplain(message, controller.signal, deps)
+      void runExplain(message, controller.signal, deps, port.sender?.tab?.id)
         .catch((): ExplainResult => {
           log("warn", "explain_failed");
           return { ok: false, error: llmError("network", { providerName: "", host: "" }) };

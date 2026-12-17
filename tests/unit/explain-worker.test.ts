@@ -3,6 +3,7 @@ import { createCache, type EntryStore } from "../../src/background/cache";
 import { attachLlmPort, runExplain, type PortLike } from "../../src/background/explain";
 import { retryAfterMs } from "../../src/background/llm";
 import { BACKOFF_MS, withRetry } from "../../src/background/retry";
+import { sha256Hex } from "../../src/core/hash";
 import { endOnce, grantOnce, setRepoConsent } from "../../src/shared/consent";
 import { defaultSettings, type Provider } from "../../src/shared/settings";
 import { saveSettings, storeKey, type AreaLike, type Areas } from "../../src/shared/storage";
@@ -43,15 +44,19 @@ async function setup(consent: "ask" | "allow" | "deny"): Promise<Areas> {
   return areas;
 }
 
+const ENDPOINT = await sha256Hex("https://api.anthropic.com");
 const message = {
   type: "explain" as const,
   requestId: "r1",
   providerId: "p1",
+  endpoint: ENDPOINT,
+  dialogId: "aaaaaaaa-1111",
   repo: "o/r",
   system: "s",
   user: "u",
   schemaName: "report_explanations" as const,
 };
+const SCOPE = "7:aaaaaaaa-1111";
 const reply = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200 });
 const toolReply = reply({
   content: [{ type: "tool_use", input: { explanations: [{ sectionId: "a" }] } }],
@@ -82,18 +87,36 @@ describe("runExplain: the worker enforces consent (REQ-SEC-1)", () => {
       fetchImpl: vi.fn(() => Promise.resolve(toolReply.clone())),
     };
     const signal = new AbortController().signal;
-    expect(await runExplain(message, signal, deps)).toMatchObject({
+    const run = (m: typeof message) => runExplain(m, signal, deps, 7);
+    expect(await run(message)).toMatchObject({
       error: { code: "no_consent" },
     });
-    await grantOnce(areas, "o/r");
-    expect((await runExplain(message, signal, deps)).ok).toBe(true);
-    await endOnce(areas, "o/r");
-    expect(await runExplain(message, signal, deps)).toMatchObject({ ok: false });
+    await grantOnce(areas, SCOPE, "o/r");
+    expect((await run(message)).ok).toBe(true);
+    // Another tab or another dialog in the same tab is not covered by the grant.
+    expect(await runExplain(message, signal, deps, 8)).toMatchObject({ ok: false });
+    expect(await run({ ...message, dialogId: "bbbbbbbb-2222" })).toMatchObject({ ok: false });
+    await endOnce(areas, SCOPE, "o/r");
+    expect(await run(message)).toMatchObject({ ok: false });
     await setRepoConsent(areas, "o/r", "allow");
-    expect((await runExplain(message, signal, deps)).ok).toBe(true);
-    expect(await runExplain({ ...message, repo: "o/other" }, signal, deps)).toMatchObject({
-      ok: false,
-    });
+    expect((await run(message)).ok).toBe(true);
+    expect(await run({ ...message, repo: "o/other" })).toMatchObject({ ok: false });
+  });
+
+  it("refuses to send to an endpoint other than the one the owner approved", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(toolReply.clone()));
+    const result = await runExplain(
+      { ...message, endpoint: await sha256Hex("https://api.anthropic.com.evil.example") },
+      new AbortController().signal,
+      {
+        extensionId: "abc",
+        areas: await setup("allow"),
+        hasPermission: () => Promise.resolve(true),
+        fetchImpl,
+      },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "endpoint_changed" } });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("calls the provider with the forced tool when allowed", async () => {

@@ -27,6 +27,8 @@ let settings: Settings;
 let keys: Record<string, boolean> = {};
 let granted: Record<string, boolean> = {};
 let repos: Record<string, "allow" | "deny"> = {};
+/** True when the saved repository decisions could not be read; they may exist and still apply. */
+let reposUnavailable = false;
 let editing: { provider: Provider | null } | null = null;
 const testResults = new Map<string, { ok: boolean; text: string }>();
 
@@ -56,7 +58,9 @@ async function sendKeyMessage(message: unknown): Promise<boolean> {
 
 async function refreshState(): Promise<void> {
   keys = (await send<KeyStatusResponse>({ type: "keyStatus" }))?.status ?? {};
-  repos = (await send<ConsentListResponse>({ type: "listConsent" }))?.repos ?? {};
+  const listed = await send<ConsentListResponse>({ type: "listConsent" });
+  reposUnavailable = listed?.ok !== true;
+  repos = listed?.ok === true ? listed.repos : {};
   granted = {};
   for (const provider of settings.providers) {
     granted[provider.id] = await chrome.permissions.contains({
@@ -324,30 +328,54 @@ function consentSection(): HTMLElement {
             ? 'Privacy is set to "Always allow", so every repository is sent. These choices apply if you switch back to asking.'
             : 'Privacy is set to "Never send code", so nothing is sent whatever is listed here.',
     }),
-    entries.length === 0
-      ? h("p", { text: "No repository has been allowed yet." })
-      : h(
-          "ul",
-          { class: "providers" },
-          entries.map(([repo, decision], index) =>
-            h("li", { class: "provider" }, [
-              h("h3", { text: repo }),
-              h("p", { text: decision === "allow" ? "Always send" : "Never send" }),
-              button(
-                "Remove",
-                () => {
-                  void sendKeyMessage({ type: "removeConsent", repo }).then(async (ok) => {
-                    if (!ok) return;
-                    await render(index > 0 ? `consent-remove-${index - 1}` : "consent-h");
-                    announce(`Removed ${repo}. It will ask before sending again.`);
-                  });
-                },
-                `Remove ${repo}`,
-                `consent-remove-${index}`,
-              ),
-            ]),
+    reposUnavailable
+      ? h("div", {}, [
+          h("p", {
+            class: "error",
+            text: "Could not read the saved repository decisions. Some repositories may already be allowed.",
+            attrs: { role: "alert" },
+          }),
+          button(
+            "Try again",
+            () => {
+              void refreshState().then(() => render("consent-h"));
+            },
+            "Try reading the repository decisions again",
+            "consent-retry",
           ),
-        ),
+        ])
+      : entries.length === 0
+        ? h("p", { text: "No repository has been allowed yet." })
+        : h(
+            "ul",
+            { class: "providers" },
+            entries.map(([repo, decision], index) =>
+              h("li", { class: "provider" }, [
+                h("h3", { text: repo }),
+                h("p", { text: decision === "allow" ? "Always send" : "Never send" }),
+                button(
+                  "Remove",
+                  () => {
+                    void sendKeyMessage({ type: "removeConsent", repo }).then(async (ok) => {
+                      if (!ok) return;
+                      await render(index > 0 ? `consent-remove-${index - 1}` : "consent-h");
+                      announce(
+                        `Removed the saved decision for ${repo}. ${
+                          mode === "ask"
+                            ? "It will ask before sending again."
+                            : mode === "allow"
+                              ? 'Privacy is still "Always allow", so it will still be sent.'
+                              : 'Privacy is still "Never send code", so nothing is sent.'
+                        }`,
+                      );
+                    });
+                  },
+                  `Remove ${repo}`,
+                  `consent-remove-${index}`,
+                ),
+              ]),
+            ),
+          ),
   ]);
 }
 

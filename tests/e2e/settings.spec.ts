@@ -347,9 +347,16 @@ test("keeps explanations when hidden changes are shown", async () => {
   expect(await page.locator(".explain-text").count()).toBeGreaterThanOrEqual(before);
 });
 
-async function openDialog(url: string): Promise<Page> {
+async function openDialog(url: string, scheme?: "light" | "dark"): Promise<Page> {
   const page = await context.newPage();
   await page.goto(url);
+  // The dialog copies the page's color mode when it opens, so set it first.
+  if (scheme !== undefined) {
+    await page.evaluate(
+      (mode) => document.documentElement.setAttribute("data-color-mode", mode),
+      scheme,
+    );
+  }
   await page.getByRole("button", { name: /TL;DR/ }).click();
   return page;
 }
@@ -422,8 +429,41 @@ test("'Send once' covers one dialog session and 'Always for this repo' is rememb
   const item = options.locator("li.provider", { hasText: "octo/repo" });
   await expect(item).toContainText("Always send");
   await item.getByRole("button", { name: "Remove octo/repo" }).click();
-  await expect(options.locator("#status")).toContainText("Removed octo/repo");
+  await expect(options.locator("#status")).toContainText(
+    "Removed the saved decision for octo/repo",
+  );
   await expect(options.getByText("No repository has been allowed yet.")).toBeVisible();
+});
+
+test("'Send once' in one tab does not cover another tab or dialog for the same repository", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  const first = await openDialog("https://github.com/octo/repo/pull/12/files");
+  await first.getByRole("button", { name: "Send once" }).click();
+  await expect(first.locator(".explainbar")).toContainText("Explanations finished.");
+  const sent = explainRequests();
+  // A second tab on the same repository and a different pull request is asked on its own.
+  const second = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(second.getByRole("button", { name: "Send once" })).toBeVisible();
+  expect(explainRequests()).toBe(sent);
+  // Closing the second dialog does not end the first one's grant.
+  await second.keyboard.press("Escape");
+  await expect(first.locator("dialog")).toBeVisible();
+});
+
+test("warns when secret redaction is turned off", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  await options.getByLabel("Redact secrets before sending").uncheck();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+  const page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText(
+    "secret redaction is turned off in settings",
+  );
+  await expect(page.locator(".explainbar")).not.toContainText("Secrets are redacted automatically");
 });
 
 test("says explanations are disabled when settings never send code", async () => {
@@ -444,18 +484,26 @@ test("the consent prompt is keyboard operable and passes axe in light and dark (
   await signIn();
   const options = await openOptions();
   await addProvider(options, { key: KEY });
+  for (const scheme of ["light", "dark"] as const) {
+    const themed = await openDialog("https://github.com/octo/repo/pull/8/files", scheme);
+    await expect(themed.locator("dialog")).toHaveAttribute("data-theme", scheme);
+    await expect(themed.getByRole("button", { name: "Send once" })).toBeFocused();
+    // Open the preview so its scroll region is scanned too.
+    await themed.getByText("Preview payload").click();
+    await expect(themed.getByRole("region", { name: "Payload that would be sent" })).toBeVisible();
+    const results = await new AxeBuilder({ page: themed }).analyze();
+    expect(results.violations, scheme).toEqual([]);
+    await themed.close();
+  }
   const page = await openDialog("https://github.com/octo/repo/pull/8/files");
   await expect(page.getByRole("button", { name: "Send once" })).toBeFocused();
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations, scheme).toEqual([]);
-  }
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Always for this repo" })).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.locator(".explainbar")).toContainText("Explanations were not sent.");
+  // Answering replaces the buttons; focus must stay inside the dialog.
+  await expect(page.locator("dialog :focus")).toHaveCount(1);
   await options.emulateMedia({ colorScheme: "dark" });
   expect((await new AxeBuilder({ page: options }).analyze()).violations).toEqual([]);
 });

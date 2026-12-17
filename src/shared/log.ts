@@ -1,9 +1,26 @@
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
 const ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
-/** Context keys that may be logged; anything else is dropped (section 8, REQ-SEC-8). */
-const ALLOWED_KEYS = new Set(["providerId", "status", "durationMs"]);
-const SAFE_TEXT = /^[A-Za-z0-9_.-]{1,64}$/;
+/** The only events that may be logged. Free text never reaches a log (section 8, REQ-SEC-8). */
+export const LOG_CODES = ["explain_failed", "storage_unrestricted", "handler_failed"] as const;
+export type LogCode = (typeof LOG_CODES)[number];
+
+/** Per-field checks: a field passes only in its own known shape, so a key or URL cannot ride along. */
+const FIELD_CHECKS: Record<string, (value: unknown) => string | number | undefined> = {
+  // Provider ids are random UUIDs made by the options page.
+  providerId: (value) =>
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+      ? value
+      : undefined,
+  // An HTTP status code.
+  status: (value) =>
+    typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599
+      ? value
+      : undefined,
+  durationMs: (value) =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined,
+};
 
 export interface LogSink {
   debug(...args: unknown[]): void;
@@ -19,24 +36,24 @@ export function setLogLevel(level: LogLevel): void {
   threshold = level;
 }
 
-/** Keeps only allow-listed keys with short, plain values, so no key, URL, code, or prompt can pass. */
+/** Keeps only known fields whose values have that field's exact shape. */
 export function safeContext(context: Record<string, unknown>): Record<string, string | number> {
   const safe: Record<string, string | number> = {};
   for (const [name, value] of Object.entries(context)) {
-    if (!ALLOWED_KEYS.has(name)) continue;
-    if (typeof value === "number" && Number.isFinite(value)) safe[name] = value;
-    else if (typeof value === "string" && SAFE_TEXT.test(value)) safe[name] = value;
+    const check = Object.hasOwn(FIELD_CHECKS, name) ? FIELD_CHECKS[name] : undefined;
+    const checked = check?.(value);
+    if (checked !== undefined) safe[name] = checked;
   }
   return safe;
 }
 
-/** Writes `[focused-diff] <code>` plus allow-listed context. `code` must be a short identifier. */
+/** Writes `[focused-diff] <code>` plus validated context. `code` is one of `LOG_CODES`. */
 export function log(
   level: LogLevel,
-  code: string,
+  code: LogCode,
   context: Record<string, unknown> = {},
   sink: LogSink = console,
 ): void {
-  if (ORDER[level] < ORDER[threshold] || !SAFE_TEXT.test(code)) return;
+  if (ORDER[level] < ORDER[threshold] || !(LOG_CODES as readonly string[]).includes(code)) return;
   sink[level](`[focused-diff] ${code}`, safeContext(context));
 }

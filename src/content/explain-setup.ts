@@ -17,6 +17,7 @@ import { loadPageSettings } from "./settings-client";
 export async function createExplainController(
   route: PullRoute,
   title: string,
+  dialogId: string,
 ): Promise<ExplainController | null> {
   const providers = await requestProviders();
   const active = providers?.active;
@@ -39,17 +40,19 @@ export async function createExplainController(
     concurrency: settings.limits.concurrency,
     title: settings.privacy.includePrTitle ? title : undefined,
   };
-  const client = createLlmClient(active.id, `${route.owner}/${route.repo}`);
+  const repo = `${route.owner}/${route.repo}`;
+  const client = createLlmClient(active.id, active.endpoint, repo, dialogId);
   const deps: ExplainDeps = { explain: client.explain, cache: cacheClient };
   return {
     label: `${active.name} (${active.model})`,
     providerName: active.name,
     host: active.host,
-    repo: `${route.owner}/${route.repo}`,
+    repo,
+    redactSecrets: settings.privacy.redactSecrets,
     preview: (plan) => previewRequests(plan, config),
-    consent: () => requestConsent(`${route.owner}/${route.repo}`),
-    grant: (decision) => sendConsent(`${route.owner}/${route.repo}`, decision),
-    endOnce: () => endConsent(`${route.owner}/${route.repo}`),
+    consent: () => requestConsent(repo, dialogId),
+    grant: (decision) => sendConsent(repo, dialogId, decision),
+    endOnce: () => endConsent(repo, dialogId),
     confirmAboveTokens: settings.privacy.confirmAboveTokens,
     plan: (sections, redacted) => planExplanations(sections, config, deps, redacted),
     run: (plan, signal, events) => runPlan(plan, config, deps, events, signal),

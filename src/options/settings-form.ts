@@ -186,11 +186,16 @@ export function buildSettingsForm(
     for (const field of Object.values(controls)) field.setError(null);
     const checked = validateSettings(next);
     if (!checked.ok) {
-      const invalid = checked.fields.filter((path) => path in controls);
+      // A nested path such as `privacy.excludeGlobs.0` belongs to the control for `privacy.excludeGlobs`.
+      const owners = new Set<Field<HTMLElement>>();
+      for (const path of checked.fields) {
+        const owner = Object.entries(controls).find(
+          ([name]) => path === name || path.startsWith(`${name}.`),
+        );
+        if (owner !== undefined) owners.add(owner[1]);
+      }
       const shown: { field: Field<HTMLElement>; message: string }[] = [];
-      for (const path of invalid) {
-        const field = controls[path];
-        if (field === undefined) continue;
+      for (const field of owners) {
         field.setError(RANGE_MESSAGE);
         shown.push({ field, message: RANGE_MESSAGE });
       }

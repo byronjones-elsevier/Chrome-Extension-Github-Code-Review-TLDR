@@ -1,3 +1,4 @@
+import { sha256Hex } from "../core/hash";
 import {
   adminMessageSchema,
   pageMessageSchema,
@@ -13,6 +14,7 @@ import {
 } from "../shared/messages";
 import {
   consentFor,
+  dialogScope,
   endOnce,
   grantOnce,
   loadRepoConsent,
@@ -37,6 +39,7 @@ import { callProvider } from "./llm";
 export interface SenderLike {
   id?: string | undefined;
   url?: string | undefined;
+  tab?: { id?: number | undefined } | undefined;
 }
 
 export interface AdminDeps {
@@ -80,7 +83,7 @@ const TEST_SYSTEM = "You are a connectivity check for a developer tool.";
 const TEST_USER = "Reply with the single word OK.";
 const TEST_TIMEOUT_MS = 30_000;
 
-function summarize(provider: Provider): ProviderSummary {
+async function summarize(provider: Provider): Promise<ProviderSummary> {
   return {
     id: provider.id,
     kind: provider.kind,
@@ -88,6 +91,7 @@ function summarize(provider: Provider): ProviderSummary {
     name: provider.name,
     model: provider.model,
     host: new URL(provider.baseUrl).host,
+    endpoint: await sha256Hex(provider.baseUrl),
   };
 }
 
@@ -136,27 +140,32 @@ export function handleAdminMessage(
       }));
     }
     if (page.data.type === "consentStatus") {
-      const repo = page.data.repo;
+      const { repo, dialogId } = page.data;
+      const scope = dialogScope(sender.tab?.id, dialogId);
       return loadSettings(deps.areas)
-        .then(({ settings }) => consentFor(deps.areas, settings.privacy.consentMode, repo))
+        .then(({ settings }) => consentFor(deps.areas, settings.privacy.consentMode, repo, scope))
         .then(
           (state) => ({ ok: true as const, ...state }),
           () => failure("storage"),
         );
     }
     if (page.data.type === "setConsent") {
-      const { repo, decision } = page.data;
+      const { repo, decision, dialogId } = page.data;
+      const scope = dialogScope(sender.tab?.id, dialogId);
+      if (decision === "once" && scope === null) return Promise.resolve(failure("storage"));
       const apply =
-        decision === "always"
-          ? setRepoConsent(deps.areas, repo, "allow")
-          : grantOnce(deps.areas, repo);
+        decision === "once" && scope !== null
+          ? grantOnce(deps.areas, scope, repo)
+          : setRepoConsent(deps.areas, repo, "allow");
       return apply.then(
         () => ({ ok: true as const }),
         () => failure("storage"),
       );
     }
     if (page.data.type === "endConsent") {
-      return endOnce(deps.areas, page.data.repo).then(
+      const scope = dialogScope(sender.tab?.id, page.data.dialogId);
+      if (scope === null) return Promise.resolve({ ok: true as const });
+      return endOnce(deps.areas, scope, page.data.repo).then(
         () => ({ ok: true as const }),
         () => failure("storage"),
       );
@@ -181,12 +190,12 @@ export function handleAdminMessage(
         return { ok: true as const };
       });
     }
-    return loadSettings(deps.areas).then(({ settings }) => {
+    return loadSettings(deps.areas).then(async ({ settings }) => {
       const active = settings.providers.find((p) => p.id === settings.activeProviderId);
       return {
         ok: true as const,
-        active: active === undefined ? null : summarize(active),
-        all: settings.providers.map(summarize),
+        active: active === undefined ? null : await summarize(active),
+        all: await Promise.all(settings.providers.map(summarize)),
       };
     });
   }

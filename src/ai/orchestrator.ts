@@ -22,6 +22,7 @@ const PROVIDER_WIDE = new Set([
   "auth",
   "no_permission",
   "no_consent",
+  "endpoint_changed",
   "no_provider",
   "extension_reloaded",
 ]);
@@ -354,6 +355,8 @@ export interface ExplainController {
   host: string;
   /** `owner/repo` of the pull request. */
   repo: string;
+  /** Whether the payload is redacted before sending; false means it carries the original code. */
+  redactSecrets: boolean;
   plan(sections: Section[], redacted?: RedactedLines): Promise<ExplainPlan>;
   /** The request texts the plan would send, for the consent preview. */
   preview(plan: ExplainPlan): { system: string; user: string }[];

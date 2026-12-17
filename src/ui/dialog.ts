@@ -147,6 +147,12 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   let controller: AbortController | null = null;
   let explainAbort: AbortController | null = null;
   let explainCtl: ExplainController | null = null;
+  /** Ends the "Send once" grant of this dialog. Kept apart from the run controller, which is replaced and cleared. */
+  let revokeOnce: (() => void) | null = null;
+  function endGrant(): void {
+    revokeOnce?.();
+    revokeOnce = null;
+  }
 
   function stopExplaining(): void {
     explainAbort?.abort();
@@ -190,7 +196,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   closeButton.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     controller?.abort();
-    explainCtl?.endOnce();
+    endGrant();
     stopExplaining();
   });
 
@@ -338,11 +344,18 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       return element;
     };
     const setBar = (text: string, controls: HTMLElement[] = []): void => {
+      // Replacing the controls would drop focus to the page; keep it inside the dialog.
+      const hadFocus = explainBar.contains(root.activeElement);
       explainLine.textContent = text;
       explainControls.replaceChildren(...controls);
       explainExtra.replaceChildren();
       explainBar.removeAttribute("role");
       explainBar.removeAttribute("aria-label");
+      if (hadFocus && !explainBar.contains(root.activeElement)) {
+        const target = controls[0] ?? explainLine;
+        if (target === explainLine) explainLine.setAttribute("tabindex", "-1");
+        target.focus();
+      }
     };
 
     /** The consent prompt of section 7.2: Send once, Always for this repo, or Cancel. */
@@ -352,7 +365,9 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       estimate: string,
       signal: AbortSignal,
     ): Promise<"once" | "always" | null> {
-      const question = `Send code from ${ctl.repo} to ${ctl.providerName} (${ctl.host})? Secrets are redacted automatically, but redaction is not guaranteed.`;
+      const question = ctl.redactSecrets
+        ? `Send code from ${ctl.repo} to ${ctl.providerName} (${ctl.host})? Secrets are redacted automatically, but redaction is not guaranteed.`
+        : `Send code from ${ctl.repo} to ${ctl.providerName} (${ctl.host})? Warning: secret redaction is turned off in settings, so the original code, including any secrets, will be sent.`;
       return new Promise((resolve) => {
         const finish = (answer: "once" | "always" | null): void => resolve(answer);
         const once = button("Send once", () => finish("once"));
@@ -379,7 +394,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
             h("pre", {
               class: "payload",
               text: shown,
-              attrs: { tabindex: "0", "aria-label": "Payload that would be sent" },
+              attrs: { tabindex: "0", role: "region", "aria-label": "Payload that would be sent" },
             }),
           ]),
         );
@@ -421,7 +436,16 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       const label = ctl.label;
       const consent = await ctl.consent();
       if (stale()) return;
+      // Cached explanations and exclusions need no provider request, so they show either way.
+      const plan = await ctl.plan(sections, result.redacted);
+      if (stale()) return;
+      for (const [key, state] of plan.states) {
+        paintKey(key, state, state.kind === "done" ? label : undefined);
+      }
       if (consent === null || consent.state === "denied") {
+        for (const [key, state] of plan.states) {
+          if (state.kind === "pending") paintKey(key, undefined);
+        }
         const text =
           consent === null
             ? "Could not check whether this repository may be sent to the provider. Nothing was sent."
@@ -432,11 +456,6 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         status.textContent = text;
         return;
       }
-      const plan = await ctl.plan(sections, result.redacted);
-      if (stale()) return;
-      for (const [key, state] of plan.states) {
-        paintKey(key, state, state.kind === "done" ? label : undefined);
-      }
       const { tokens, requests, sections: count } = plan.estimate;
       if (count > 0) {
         const estimate = `About ${tokens.toLocaleString("en-US")} estimated input tokens in ${requests} ${requests === 1 ? "request" : "requests"} to ${label} for ${count} ${count === 1 ? "section" : "sections"}.`;
@@ -445,6 +464,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
           const answer = await askConsent(ctl, plan, estimate, abort.signal);
           if (stale()) return;
           const saved = answer === null ? false : await ctl.grant(answer);
+          if (saved && answer === "once") revokeOnce = ctl.endOnce;
           if (answer === null || !saved) {
             for (const [key, state] of plan.states) {
               if (state.kind === "pending") paintKey(key, undefined);
@@ -577,6 +597,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     },
     dispose(): void {
       controller?.abort();
+      endGrant();
       stopExplaining();
       if (dialog.open) dialog.close();
       dialog.remove();
