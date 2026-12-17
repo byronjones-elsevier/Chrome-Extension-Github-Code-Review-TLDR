@@ -3,10 +3,11 @@ import type { Section } from "../core/blocks";
 import { parseDiff } from "../core/diff-parse";
 import { sha256Hex } from "../core/hash";
 import { diffError } from "../shared/errors";
-import { DEFAULT_CONTEXT_LINES, MAX_FILES } from "../shared/constants";
+import { MAX_FILES } from "../shared/constants";
 import type { PullRoute } from "../shared/route";
 import type { LoadResult } from "../ui/dialog";
 import { requestDiff } from "./diff-client";
+import { requestPageSettings } from "./settings-client";
 
 /** Fetches, parses, and analyzes the pull request diff for the dialog. */
 export async function loadFocusedDiff(route: PullRoute, signal: AbortSignal): Promise<LoadResult> {
@@ -19,7 +20,8 @@ export async function loadFocusedDiff(route: PullRoute, signal: AbortSignal): Pr
     if (response.text.trim() !== "" && parsed.files.length === 0 && parsed.skipped.length === 0) {
       return { ok: false, error: diffError("parse") };
     }
-    const analysis = await analyze(parsed, DEFAULT_CONTEXT_LINES);
+    const settings = await requestPageSettings();
+    const analysis = await analyze(parsed, settings.contextLines, settings.filters);
     const base = `https://github.com/${route.owner}/${route.repo}/pull/${route.number}/files`;
     const hashes = new Map<string, string>();
     for (const section of analysis.allSections) {

@@ -4,7 +4,7 @@
 // test build (dist-e2e/, open shadow roots).
 import { build } from "vite";
 import { watch as watchPath } from "node:fs";
-import { copyFile, cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,7 +58,14 @@ await mkdir(dist, { recursive: true });
 // The manifest and icons are not part of any bundled entry's dependency graph,
 // so they are copied here and, in watch mode, copied again when they change.
 async function copyStatic() {
-  await copyFile(path.join(root, "src/manifest.json"), path.join(dist, "manifest.json"));
+  const manifest = JSON.parse(await readFile(path.join(root, "src/manifest.json"), "utf8"));
+  if (e2e) {
+    // Playwright cannot click Chrome's permission prompt, so the test build
+    // grants the local fake provider's origins up front. The shipped manifest
+    // keeps them optional.
+    manifest.host_permissions.push("http://127.0.0.1/*", "http://localhost/*");
+  }
+  await writeFile(path.join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   await cp(path.join(root, "src/icons"), path.join(dist, "icons"), { recursive: true });
 }
 

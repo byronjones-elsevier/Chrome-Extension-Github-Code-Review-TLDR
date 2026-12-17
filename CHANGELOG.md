@@ -7,6 +7,23 @@ and are not recorded here.
 
 ---
 
+### feat/m3-settings-providers: settings page, provider adapters, key custody, test connection
+
+- Branch: `feat/m3-settings-providers`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-17T19:26:55Z
+- What it did:
+  - Added `zod` (4.6.7) and the settings schema with per-key fallback, strict validation for imports, provider validation with the spec's messages, and defaults tied to the spec by a drift test (REQ-CFG-1 to 4, REQ-PROV-2).
+  - Added the options page: provider add, edit, delete, make active, test connection, revoke access, "Remember API key on this device", extra headers, filter, diff, privacy, explanation and limit settings, export without keys, and validated import. Saving a provider requests its origin permission from the click (REQ-PROV-3, 4, 6).
+  - Added the Anthropic and OpenAI-compatible adapters, a single provider caller that omits credentials, refuses redirects, enforces a timeout, maps every failure to a code, and falls back from `json_schema` to `json_object` once and remembers it (REQ-PROV-1, 5, section 8).
+  - Key custody: keys live only in `secrets`, in `storage.local` or `storage.session` by choice; `storage.local` is restricted to trusted contexts, the options page reaches keys only through worker messages, and the page gets filters and context lines from a `settings` message (REQ-SEC-4, 5). The dialog now uses those settings instead of fixed values.
+  - Spec: added message rows, the `bad_request` error code, key-custody wording, file map, dependency pin, and e2e notes.
+- Spec and docs: ENGINEERING.md REQ-SEC-4, sections 3.5, 3.6, 6.3, 8, 9, 11.1.1; HANDOFF (H-4 narrowed, H-10 earlier removed).
+- Verification: unit tests for the schema, storage, both adapters, error mapping, retry fallback, and the message handlers; end-to-end tests of the options page against a local fake provider (add, test, rejected key, no key with custom header, session-only key, validation messages, export and import, invalid stored settings, settings reaching the dialog, axe scan). One end-to-end test reads storage from the content script's isolated world; I confirmed it fails when the access-level restriction is removed and passes with it. Typecheck, lint, format check, Markdown lint, build, and `npm audit` pass locally. Not exercised: a real provider API (H-4) and Chrome's real permission prompt, which Playwright cannot answer.
+- Notes: Restricting `storage.local` applies to the whole area, which is why the content script cannot read settings directly. My first e2e run failed on ambiguous test labels, not on product code.
+
+---
+
 ### feat/m2-filters: hide formatting, comment, import-reorder, move, and rename changes
 
 - Branch: `feat/m2-filters`, base `main`
