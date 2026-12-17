@@ -38,7 +38,26 @@ export async function startFakeProvider(): Promise<FakeProvider> {
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
-      if (req.url === "/v1/messages") {
+      const text = Buffer.concat(chunks).toString("utf8");
+      const ids = [...text.matchAll(/Section id: (\w+)/g)].map((m) => m[1] ?? "");
+      if (req.url === "/v1/messages" && text.includes("tool_choice")) {
+        res.end(
+          JSON.stringify({
+            content: [
+              {
+                type: "tool_use",
+                input: {
+                  explanations: ids.map((id) => ({
+                    sectionId: id,
+                    summary: `Changes \`${id.slice(0, 4)}\` behavior <b>safely</b>.`,
+                    category: "logic",
+                  })),
+                },
+              },
+            ],
+          }),
+        );
+      } else if (req.url === "/v1/messages") {
         res.end(JSON.stringify({ content: [{ type: "text", text: "OK" }] }));
       } else {
         res.end(JSON.stringify({ choices: [{ message: { content: "OK" } }] }));

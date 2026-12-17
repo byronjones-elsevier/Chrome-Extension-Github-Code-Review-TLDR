@@ -329,3 +329,47 @@ tr.hiddenlabel td {
 .muted {
   color: var(--muted);
 }
+
+.explainbar:empty {
+  display: none;
+}
+
+.explainbar {
+  margin: 8px 0;
+}
+
+.explain-line {
+  margin: 0 0 6px;
+}
+
+.explain:empty {
+  display: none;
+}
+
+.explain {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border);
+  background: var(--subtle, transparent);
+}
+
+.explain p {
+  margin: 0;
+}
+
+.explain-meta,
+.explain-state {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.explain-state.bad {
+  color: var(--danger, inherit);
+}
+
+.explain .badge {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}

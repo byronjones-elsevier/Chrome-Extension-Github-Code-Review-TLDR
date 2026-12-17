@@ -27,6 +27,31 @@ export const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings") }),
   z.object({ type: z.literal("providers") }),
   z.object({ type: z.literal("setActiveProvider"), providerId: z.string().min(1) }),
+  z.object({
+    type: z.literal("cacheGet"),
+    keys: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(1000),
+  }),
+  z.object({
+    type: z.literal("cachePut"),
+    entries: z
+      .record(
+        z.string().regex(/^[0-9a-f]{64}$/),
+        z.object({
+          summary: z.string().min(1).max(600),
+          category: z.enum([
+            "logic",
+            "api",
+            "config",
+            "dependency",
+            "test",
+            "docs",
+            "build",
+            "other",
+          ]),
+        }),
+      )
+      .refine((entries) => Object.keys(entries).length <= 1000),
+  }),
 ]);
 
 /** Messages from the options page only; the worker checks the sender's URL. */
@@ -40,13 +65,32 @@ export const adminMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("deleteKey"), providerId: z.string().min(1) }),
   z.object({ type: z.literal("testConnection"), providerId: z.string().min(1) }),
+  z.object({ type: z.literal("clearCache") }),
 ]);
+
+/** Messages on the long-lived `llm` port from the content script (section 3.5). */
+export const portMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("explain"),
+    requestId: z.string().min(1).max(64),
+    providerId: z.string().min(1),
+    repo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+    system: z.string().max(20_000),
+    user: z.string().max(2_000_000),
+    schemaName: z.literal("report_explanations"),
+  }),
+  z.object({ type: z.literal("cancel"), requestId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal("ping") }),
+]);
+export type PortMessage = z.infer<typeof portMessageSchema>;
 
 export type PageMessage = z.infer<typeof pageMessageSchema>;
 export type AdminMessage = z.infer<typeof adminMessageSchema>;
 
 export interface ProviderSummary {
   id: string;
+  kind: string;
+  maxOutputTokens: number;
   name: string;
   model: string;
   host: string;
@@ -57,6 +101,10 @@ export type ProvidersResponse = {
   ok: true;
   active: ProviderSummary | null;
   all: ProviderSummary[];
+};
+export type CacheGetResponse = {
+  ok: true;
+  entries: Record<string, { summary: string; category: string }>;
 };
 export type KeyStatusResponse = { ok: true; status: Record<string, boolean> };
 export type AckResponse = { ok: true } | { ok: false; error: { code: string; message: string } };

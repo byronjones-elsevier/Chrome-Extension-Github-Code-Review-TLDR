@@ -1,6 +1,7 @@
 import { PRODUCT_NAME } from "../shared/constants";
 import { parsePullRoute, type PullRoute } from "../shared/route";
 import { createDialog, type Dialog } from "../ui/dialog";
+import { createExplainController } from "./explain-setup";
 import { requestProviders, selectProvider } from "./providers-client";
 import { h } from "../ui/dom";
 import styles from "../ui/styles.css?inline";
@@ -134,6 +135,7 @@ function mount(route: PullRoute): void {
     title: pullTitle(route),
     load: (signal) => loadFocusedDiff(route, signal),
     providers: { load: requestProviders, select: selectProvider },
+    explain: () => createExplainController(route, pullTitle(route)),
   });
   const button = h("button", {
     class: "open-btn",

@@ -1,3 +1,4 @@
+import type { ExplainController, RedactedLines, SectionState } from "../ai/orchestrator";
 import type { Analysis } from "../core/analyze";
 import type { Section } from "../core/blocks";
 import type { Move, MoveLocation } from "../core/moves";
@@ -5,6 +6,7 @@ import { summaryLine } from "../core/summary";
 import type { DiffError } from "../shared/errors";
 import type { PullRoute } from "../shared/route";
 import { h } from "./dom";
+import { renderInline } from "./inline";
 import { renderSection } from "./render-diff";
 
 export interface LoadSuccess {
@@ -13,6 +15,8 @@ export interface LoadSuccess {
   /** The GitHub Files changed URL of a section's first line. */
   hrefFor: (section: Section) => string;
   notice?: string;
+  /** Whole-hunk redaction of the diff lines, used when sections are sent to a provider. */
+  redacted?: RedactedLines;
 }
 
 export type LoadResult = LoadSuccess | { ok: false; error: DiffError };
@@ -26,6 +30,8 @@ export interface DialogOptions {
   route: PullRoute;
   title: string;
   load: (signal: AbortSignal) => Promise<LoadResult>;
+  /** Builds the explanation controller for the active provider, or null when none is set up. */
+  explain?: () => Promise<ExplainController | null>;
   /** Provider choice for the header (REQ-PROV-6). Omitted when providers are unavailable. */
   providers?: {
     load: () => Promise<ProviderChoice | null>;
@@ -131,6 +137,15 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   root.append(dialog);
 
   let controller: AbortController | null = null;
+  let explainAbort: AbortController | null = null;
+  let explainCtl: ExplainController | null = null;
+
+  function stopExplaining(): void {
+    explainAbort?.abort();
+    explainAbort = null;
+    explainCtl?.close();
+    explainCtl = null;
+  }
 
   async function showProviders(): Promise<void> {
     const source = options.providers;
@@ -165,7 +180,10 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   }
 
   closeButton.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => controller?.abort());
+  dialog.addEventListener("close", () => {
+    controller?.abort();
+    stopExplaining();
+  });
 
   function showLoading(): void {
     const message = "Loading pull request diff...";
@@ -183,12 +201,19 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     retry.focus();
   }
 
-  function showResult(result: LoadSuccess): void {
+  function showResult(result: LoadSuccess, loadSignal: AbortSignal): void {
     const { analysis } = result;
     const summary = summaryLine(analysis);
     const hiddenBlocks = analysis.total - analysis.shown;
     let showHidden = false;
     let details: HTMLDetailsElement[] = [];
+    const states = new Map<string, SectionState>();
+    const labels = new Map<string, string>();
+    /** Focused-section keys whose explanations belong to each displayed section. */
+    const keysOf = new Map<HTMLDetailsElement, string[]>();
+    const explainLine = h("p", { class: "explain-line" });
+    const explainControls = h("div", { class: "toolbar" });
+    const explainBar = h("div", { class: "explainbar" }, [explainLine, explainControls]);
 
     const expand = h("button", { class: "btn", text: "Expand all", attrs: { type: "button" } });
     const collapse = h("button", { class: "btn", text: "Collapse all", attrs: { type: "button" } });
@@ -204,7 +229,50 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     function renderLayout(): void {
       const sections = showHidden ? analysis.allSections : analysis.sections;
       details = sections.map((section) => renderSection(section, result.hrefFor(section)));
+      keysOf.clear();
+      details.forEach((element, index) => {
+        const shown = sections[index];
+        if (shown !== undefined) keysOf.set(element, focusedKeys(shown));
+      });
       layoutHost.replaceChildren(...(details.length > 0 ? [buildLayout(details)] : []));
+      paintAll();
+    }
+    /**
+     * The focused sections an displayed section covers. In the all-changes view a
+     * section can start at a hidden block or join two focused sections, so it is
+     * matched by shared blocks rather than by key.
+     */
+    function focusedKeys(shown: Section): string[] {
+      const keys = analysis.sections
+        .filter(
+          (focused) =>
+            focused.fileIndex === shown.fileIndex &&
+            focused.hunkIndex === shown.hunkIndex &&
+            focused.blocks.some((block) =>
+              shown.blocks.some((other) => other.start === block.start),
+            ),
+        )
+        .map((focused) => focused.key);
+      return keys.length > 0 ? keys : [shown.key];
+    }
+    function paintSlot(element: HTMLDetailsElement): void {
+      const slot = element.querySelector(".explain");
+      if (slot === null) return;
+      const keys = keysOf.get(element) ?? [];
+      slot.replaceChildren(
+        ...keys.flatMap((key) => explanationNodes(states.get(key), labels.get(key) ?? "")),
+      );
+    }
+    function paintAll(): void {
+      for (const element of details) paintSlot(element);
+    }
+    function paintKey(key: string, state: SectionState | undefined, label?: string): void {
+      if (state === undefined) states.delete(key);
+      else states.set(key, state);
+      if (label !== undefined) labels.set(key, label);
+      for (const element of details) {
+        if (keysOf.get(element)?.includes(key) === true) paintSlot(element);
+      }
     }
     toggle.addEventListener("click", () => {
       showHidden = !showHidden;
@@ -229,7 +297,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         ]),
       );
     }
-    children.push(layoutHost);
+    children.push(explainBar, layoutHost);
     if (analysis.moves.length > 0) children.push(renderMoves(analysis.moves));
     if (analysis.listings.length > 0) {
       children.push(
@@ -247,6 +315,151 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     }
     body.replaceChildren(...children);
     status.textContent = summary;
+
+    const sectionsWhere = (match: (state: SectionState | undefined) => boolean): Section[] =>
+      analysis.sections.filter((section) => match(states.get(section.key)));
+    const button = (text: string, onClick: () => void): HTMLButtonElement => {
+      const element = h("button", { class: "btn", text, attrs: { type: "button" } });
+      element.addEventListener("click", onClick);
+      return element;
+    };
+    const setBar = (text: string, controls: HTMLElement[] = []): void => {
+      explainLine.textContent = text;
+      explainControls.replaceChildren(...controls);
+    };
+
+    /**
+     * Plans and runs explanations for some sections. Every run resolves the
+     * current provider and settings afresh, so a changed provider applies to the
+     * next run and existing explanations keep the label they were made with.
+     */
+    async function planAndRun(sections: Section[]): Promise<void> {
+      stopExplaining();
+      if (options.explain === undefined || sections.length === 0) return;
+      const abort = new AbortController();
+      explainAbort = abort;
+      const stale = (): boolean => abort.signal.aborted || loadSignal.aborted || !dialog.open;
+      setBar("Preparing explanations...");
+      let ctl: ExplainController | null;
+      try {
+        ctl = await options.explain();
+      } catch {
+        if (!stale()) {
+          setBar(
+            "Explanations are unavailable: the settings could not be loaded. Close and reopen this dialog to try again.",
+          );
+        }
+        return;
+      }
+      if (ctl === null || stale()) {
+        ctl?.close();
+        if (ctl === null) setBar("");
+        return;
+      }
+      explainCtl = ctl;
+      const label = ctl.label;
+      const plan = await ctl.plan(sections, result.redacted);
+      if (stale()) return;
+      for (const [key, state] of plan.states) {
+        paintKey(key, state, state.kind === "done" ? label : undefined);
+      }
+      const { tokens, requests, sections: count } = plan.estimate;
+      if (count > 0) {
+        const estimate = `About ${tokens.toLocaleString("en-US")} estimated input tokens in ${requests} ${requests === 1 ? "request" : "requests"} to ${label} for ${count} ${count === 1 ? "section" : "sections"}.`;
+        if (tokens > ctl.confirmAboveTokens) {
+          status.textContent = `${estimate} Confirm to send.`;
+          const send = button("Send", () => resolveConfirm(true));
+          let resolveConfirm: (value: boolean) => void = () => {};
+          const proceed = await new Promise<boolean>((resolve) => {
+            resolveConfirm = resolve;
+            setBar(estimate, [send, button("Don't send", () => resolve(false))]);
+            abort.signal.addEventListener("abort", () => resolve(false), { once: true });
+          });
+          if (stale()) return;
+          if (!proceed) {
+            for (const [key, state] of plan.states) {
+              if (state.kind === "pending") paintKey(key, undefined);
+            }
+            setBar("Explanations were not sent.", actions());
+            return;
+          }
+        } else {
+          status.textContent = estimate;
+        }
+        setBar(estimate, [button("Cancel explanations", () => abort.abort())]);
+        await ctl.run(plan, abort.signal, {
+          onState: (key, state) => paintKey(key, state, label),
+          onProgress: (done, total) => {
+            // The estimate stays until the first section finishes.
+            if (done === 0) return;
+            const text = `Explained ${done} of ${total} sections`;
+            explainLine.textContent = text;
+            if (done === total || done % 5 === 0) status.textContent = text;
+          },
+        });
+        if (abort.signal.aborted) {
+          if (loadSignal.aborted || !dialog.open) return;
+          for (const section of sectionsWhere((state) => state?.kind === "pending")) {
+            paintKey(section.key, undefined);
+          }
+          setBar("Explanations cancelled.", actions());
+          status.textContent = "Explanations cancelled.";
+          return;
+        }
+      }
+      const failed = sectionsWhere((state) => state?.kind === "failed").length;
+      const text =
+        failed > 0
+          ? `Explanations finished; ${failed} could not be explained.`
+          : "Explanations finished.";
+      setBar(text, actions());
+      status.textContent = text;
+    }
+
+    function actions(): HTMLElement[] {
+      const failed = sectionsWhere((state) => state?.kind === "failed");
+      const rest = sectionsWhere(
+        (state) => state === undefined || (state.kind === "skipped" && state.reason === "limit"),
+      );
+      const buttons: HTMLElement[] = [];
+      if (failed.length > 0) {
+        buttons.push(button(`Retry failed (${failed.length})`, () => void planAndRun(failed)));
+      }
+      if (rest.length > 0) {
+        buttons.push(button(`Explain more (${rest.length})`, () => void planAndRun(rest)));
+      }
+      return buttons;
+    }
+
+    void planAndRun(analysis.sections);
+  }
+
+  function explanationNodes(state: SectionState | undefined, label: string): Node[] {
+    if (state === undefined) return [];
+    switch (state.kind) {
+      case "pending":
+        return [h("p", { class: "explain-state", text: "Explaining..." })];
+      case "done":
+        return [
+          h("p", { class: "explain-text" }, renderInline(state.summary)),
+          h("p", { class: "explain-meta" }, [
+            h("span", { class: "badge", text: state.category }),
+            ` AI-generated by ${label}`,
+          ]),
+        ];
+      case "failed":
+        return [h("p", { class: "explain-state bad", text: state.message })];
+      case "skipped":
+        return [
+          h("p", {
+            class: "explain-state",
+            text:
+              state.reason === "excluded"
+                ? "Not sent to the AI provider (excluded file)."
+                : "Not explained (run limit).",
+          }),
+        ];
+    }
   }
 
   async function run(): Promise<void> {
@@ -256,7 +469,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     showLoading();
     const result = await options.load(signal);
     if (signal.aborted) return;
-    if (result.ok) showResult(result);
+    if (result.ok) showResult(result, signal);
     else {
       status.textContent = result.error.message;
       showError(result.error);
@@ -273,6 +486,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     },
     dispose(): void {
       controller?.abort();
+      stopExplaining();
       if (dialog.open) dialog.close();
       dialog.remove();
     },

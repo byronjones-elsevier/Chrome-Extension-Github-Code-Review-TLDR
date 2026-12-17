@@ -86,7 +86,7 @@ export function renderSection(section: Section, githubHref: string): HTMLDetails
       h("h3", { class: "path", text: section.filePath }),
       h("span", { class: "range", text: rangeText(section) }),
     ]),
-    h("div", { class: "section-body" }, [link, scroller]),
+    h("div", { class: "section-body" }, [h("div", { class: "explain" }), link, scroller]),
   ]);
   details.dataset["key"] = section.key;
   details.dataset["path"] = section.filePath;

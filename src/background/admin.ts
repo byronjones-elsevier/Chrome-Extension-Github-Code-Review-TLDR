@@ -2,6 +2,7 @@ import {
   adminMessageSchema,
   pageMessageSchema,
   type AckResponse,
+  type CacheGetResponse,
   type KeyStatusResponse,
   type ProviderSummary,
   type ProvidersResponse,
@@ -19,6 +20,7 @@ import {
   storeKey,
   type Areas,
 } from "../shared/storage";
+import type { ExplanationCache } from "./cache";
 import { llmError } from "./errors";
 import { callProvider } from "./llm";
 
@@ -34,10 +36,17 @@ export interface AdminDeps {
   hasPermission: (pattern: string) => Promise<boolean>;
   /** Whether `storage.local` is restricted to trusted contexts; persistent keys are refused otherwise. */
   storageRestricted: () => Promise<boolean>;
+  cache: ExplanationCache;
   fetchImpl?: typeof fetch;
 }
 
-type Reply = SettingsResponse | ProvidersResponse | KeyStatusResponse | AckResponse | TestResponse;
+type Reply =
+  | CacheGetResponse
+  | SettingsResponse
+  | ProvidersResponse
+  | KeyStatusResponse
+  | AckResponse
+  | TestResponse;
 
 const FAILURES: Record<string, string> = {
   no_provider: "That provider no longer exists.",
@@ -62,6 +71,8 @@ const TEST_TIMEOUT_MS = 30_000;
 function summarize(provider: Provider): ProviderSummary {
   return {
     id: provider.id,
+    kind: provider.kind,
+    maxOutputTokens: provider.maxOutputTokens,
     name: provider.name,
     model: provider.model,
     host: new URL(provider.baseUrl).host,
@@ -112,6 +123,18 @@ export function handleAdminMessage(
         settings: pageSettings(settings),
       }));
     }
+    if (page.data.type === "cacheGet") {
+      return deps.cache.get(page.data.keys).then(
+        (entries) => ({ ok: true as const, entries }),
+        () => ({ ok: true as const, entries: {} }),
+      );
+    }
+    if (page.data.type === "cachePut") {
+      return deps.cache.put(page.data.entries).then(
+        () => ({ ok: true as const }),
+        () => failure("storage"),
+      );
+    }
     if (page.data.type === "setActiveProvider") {
       const providerId = page.data.providerId;
       return loadSettings(deps.areas).then(async ({ settings }) => {
@@ -156,5 +179,10 @@ export function handleAdminMessage(
       return deleteKey(deps.areas, data.providerId).then(() => ({ ok: true as const }));
     case "testConnection":
       return testConnection(deps, data.providerId);
+    case "clearCache":
+      return deps.cache.clear().then(
+        () => ({ ok: true as const }),
+        () => failure("storage"),
+      );
   }
 }

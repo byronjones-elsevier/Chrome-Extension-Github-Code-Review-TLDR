@@ -30,6 +30,24 @@ export interface FakeGitHub {
  * HTTPS. It reproduces the real redirect from `.diff` to the second host, which
  * sends no CORS headers, and requires a `user_session` cookie like a private repo.
  */
+/** A pull request that touches an excluded file and contains something that looks like a key. */
+const SECRET_DIFF = [
+  "diff --git a/.env b/.env",
+  "--- a/.env",
+  "+++ b/.env",
+  "@@ -1,1 +1,2 @@",
+  " A=1",
+  "+DB_PASSWORD=hunter2-hunter2-hunter2",
+  "diff --git a/src/client.ts b/src/client.ts",
+  "--- a/src/client.ts",
+  "+++ b/src/client.ts",
+  "@@ -1,2 +1,3 @@",
+  " const a = 1;",
+  `+const apiKey = "sk-${"z".repeat(30)}";`,
+  " export { a };",
+  "",
+].join("\n");
+
 export async function startFakeGitHub(): Promise<FakeGitHub> {
   const dir = mkdtempSync(path.join(tmpdir(), "gfd-e2e-"));
   const key = path.join(dir, "key.pem");
@@ -68,7 +86,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       };
       if (host === DIFF_HOST) {
         response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-        response.end(diff);
+        response.end(url.pathname.includes("/pull/12") ? SECRET_DIFF : diff);
         return;
       }
       if (url.pathname === "/login") return html(page("Sign in", false));

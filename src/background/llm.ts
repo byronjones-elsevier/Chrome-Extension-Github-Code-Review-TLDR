@@ -6,12 +6,20 @@ import { codeForStatus, llmError, type LlmError } from "./errors";
 
 export type LlmResult =
   | { ok: true; value: unknown; durationMs: number }
-  | { ok: false; error: LlmError; durationMs: number };
+  | { ok: false; error: LlmError; durationMs: number; retryAfterMs?: number };
 
 export interface CallOptions {
   timeoutMs: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+}
+
+/** Parses a `Retry-After` header (seconds or an HTTP date) to milliseconds, capped at 30 s. */
+export function retryAfterMs(header: string | null, now: number = Date.now()): number | undefined {
+  if (header === null || header.trim() === "") return undefined;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+  return Number.isFinite(ms) && ms >= 0 ? Math.min(ms, 30_000) : undefined;
 }
 
 export function adapterFor(provider: Provider): Adapter {
@@ -86,9 +94,11 @@ export async function callProvider(
       response = await send(current);
     }
     if (!response.ok) {
-      return fail(
+      const failed = fail(
         llmError(codeForStatus(response.status), { ...context, status: response.status }),
       );
+      const wait = retryAfterMs(response.headers.get("retry-after"));
+      return wait === undefined || failed.ok ? failed : { ...failed, retryAfterMs: wait };
     }
     let json: unknown;
     try {

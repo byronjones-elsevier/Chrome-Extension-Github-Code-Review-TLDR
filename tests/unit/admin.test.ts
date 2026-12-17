@@ -42,6 +42,11 @@ async function deps(overrides: Partial<AdminDeps> = {}): Promise<AdminDeps> {
     areas,
     hasPermission: () => Promise.resolve(true),
     storageRestricted: () => Promise.resolve(true),
+    cache: {
+      get: () => Promise.resolve({}),
+      put: () => Promise.resolve(),
+      clear: () => Promise.resolve(),
+    },
     ...overrides,
   };
 }
@@ -65,8 +70,24 @@ describe("page messages", () => {
     const value = await handleAdminMessage({ type: "providers" }, page, await deps());
     expect(value).toEqual({
       ok: true,
-      active: { id: "p1", name: "Claude", model: "m", host: "api.anthropic.com" },
-      all: [{ id: "p1", name: "Claude", model: "m", host: "api.anthropic.com" }],
+      active: {
+        id: "p1",
+        kind: "anthropic",
+        maxOutputTokens: 2048,
+        name: "Claude",
+        model: "m",
+        host: "api.anthropic.com",
+      },
+      all: [
+        {
+          id: "p1",
+          kind: "anthropic",
+          maxOutputTokens: 2048,
+          name: "Claude",
+          model: "m",
+          host: "api.anthropic.com",
+        },
+      ],
     });
   });
 

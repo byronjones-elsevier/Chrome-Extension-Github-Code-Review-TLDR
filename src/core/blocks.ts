@@ -52,6 +52,8 @@ export interface Section {
   fileIndex: number;
   hunkIndex: number;
   filePath: string;
+  /** The path before a rename or move, so exclude rules can check both names. */
+  oldPath: string | null;
   /** Range of the displayed lines (hidden blocks excluded in the focused view). */
   range: LineRange;
   /** The displayed lines, without placeholder rows. */
@@ -186,6 +188,7 @@ export function buildSections(
         fileIndex,
         hunkIndex: first.hunkIndex,
         filePath: filePathOf(file),
+        oldPath: file.oldPath,
         range: rangeOf(lines),
         lines,
         rows,

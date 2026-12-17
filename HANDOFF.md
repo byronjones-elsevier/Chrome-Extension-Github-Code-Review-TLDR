@@ -1,27 +1,27 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-17T19:26:55Z
+Outstanding work only. Last updated: 2026-12-17T21:52:13Z
 
 ## Status
 
-- In flight: none. The M3 branch completes its task.
-- Verified 2026-12-17T19:26:55Z: `npm run typecheck`, `lint`, `format:check`, `lint:md`,
+- In flight: none. The M4 branch completes its task.
+- Verified 2026-12-17T21:52:26Z: `npm run typecheck`, `lint`, `format:check`, `lint:md`,
   `test` (unit), `test:e2e` (Playwright), `build`, and `npm audit` pass locally.
 - `AUTO_CI` is unset, so CI runs only when started manually.
 
 ## Resume here
 
-Start milestone M4 (explanations) after M3 is merged:
+Start milestone M5 (consent prompt, payload preview, hardening, accessibility pass) after M4 is merged:
 
 ```bash
 git switch main && git pull
-git switch -c feat/m4-explanations
+git switch -c feat/m5-consent-hardening
 npm ci && npx playwright install chromium
 ```
 
-Then follow `ENGINEERING.md` section 10.3, row M4. The provider adapters,
-`callProvider`, settings, and key custody exist; M4 adds the `explain` message,
-orchestrator, prompt, cache, and retries.
+Then follow `ENGINEERING.md` section 10.3, row M5 and H-13. Redaction and
+excludes already ship (moved up into M4); the worker currently sends code only
+when Privacy is "Always allow".
 
 ## In progress
 
@@ -31,9 +31,12 @@ None.
 
 | ID | Item | Reason | Acceptance | Owner | Blocked by |
 | --- | --- | --- | --- | --- | --- |
-| H-2 | M4 to M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M3 merge |
+| H-2 | M5 and M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M4 merge |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
-| H-12 | Add OIDC-based sign-in as an alternative to a stored API key for Anthropic and OpenAI, so no long-lived secret is stored | The owner wants no permanent secrets on the device | Needs a design decision first: neither API accepts an end-user OIDC login directly, so this means an OIDC token exchange through a gateway or workload-identity endpoint the owner names; spec section and requirement IDs, then a milestone | Byron Jones | none |
+| H-12 | Add account sign-in (OIDC/OAuth) as an alternative to a stored API key for Anthropic and OpenAI, so no long-lived secret is stored | The owner wants no permanent secrets on the device. Earlier notes said neither API accepts an end-user login; the owner supplied the vendors' own sign-in docs, which must be read first and may change that | Docs read and a design recorded (flow, redirect handling in an MV3 extension, token storage and refresh, scopes, which plans qualify), requirement IDs, then a milestone. Docs: support.claude.com articles 19079089 and 19079163; developers.openai.com cookbook article "sign-in-with-chatgpt" and developers.openai.com/siwc/quickstart | Byron Jones with Claude | none |
+| H-13 | Consent is not yet asked per repository: code is sent only when Privacy is "Always allow"; "Ask" blocks with a message. Add the prompt, "Send once", "Always for this repo", and "Preview payload" | REQ-SEC-1, section 7.2 are milestone M5 | Prompt and preview in the dialog, `repoConsent` stored and enforced by the worker, tests | Byron Jones with Claude | none |
+| H-14 | The pull request description is never sent: the setting `includePrDescription` exists but nothing reads the description from the page | Only the title is available to the content script in M4 | Description read from the page or the GitHub API, truncated, redacted, and sent only when enabled; or the setting removed | Byron Jones with Claude | none |
+| H-15 | Confirm explanations against real providers (Anthropic `tool_choice`, OpenAI `json_schema` strict with this schema) | Only a local fake provider was exercised | One real run on each provider; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
 | H-11 | Find the header container for the Conversation view in GitHub's new experience. The Files changed view is handled (beside the Diff settings gear); the Conversation view still uses the fixed bottom-right fallback | The button should sit in the header there too | Selector added with a note on the UI and view it targets; fixed fallback still covers a miss. Needs the container's tag, class, and `data-*` names from the new-experience Conversation page | Byron Jones | none |
 
 ## Decisions needed
