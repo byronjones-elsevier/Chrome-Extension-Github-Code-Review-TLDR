@@ -252,7 +252,11 @@ settings. Precedence when several match is given in section 5.4.
   whole `storage.local` area, so the content script receives the settings it needs
   (filters, context lines) from the service worker through the `settings` message.
   Only the service worker reads keys; the options page writes and deletes them
-  through worker messages and learns only whether a key exists. Keys MUST NOT appear in messages to content scripts, logs,
+  through worker messages and learns only whether a key exists. If the browser
+  cannot apply the access restriction, the worker refuses persistent keys
+  (fail closed); session keys remain allowed. Key writes are serialized and write the new copy
+  before removing the old one. Importing settings drops keys whose provider was
+  removed or now points at a different origin. Keys MUST NOT appear in messages to content scripts, logs,
   errors, exports, or the DOM. The options page shows only a masked value and
   supports replace and delete.
 - REQ-SEC-5 (key persistence): Each provider form has a checkbox "Remember API
@@ -388,7 +392,7 @@ consent is stored as `repoConsent: Record<"owner/repo", "allow" | "deny">`.
 | `baseUrl` | Parses as URL; scheme `https`, or `http` only for host `localhost` or `127.0.0.1`; no credentials, query, or fragment; trailing slash stripped | "Enter a valid https URL (http is allowed only for localhost)." |
 | `model` | Non-empty, no whitespace | "Enter a model name." |
 | `name` | 1..60 chars, unique | "Enter a unique name (1 to 60 characters)." |
-| `extraHeaders` | Names match `^[A-Za-z0-9-]+$`; names `Authorization`, `x-api-key`, `Host`, `Cookie` rejected (set via key field) | "Header name not allowed." |
+| `extraHeaders` | Names match `^[A-Za-z0-9-]+$`; names `Authorization`, `x-api-key`, `Host`, `Cookie`, and any name containing `key`, `token`, `secret`, `auth`, `password`, `credential`, `cookie`, or `session` rejected (credentials go through the key field so they stay out of settings and exports) | "Header name not allowed." |
 | `maxOutputTokens` | Integer in range | "Enter a whole number from 256 to 16000." |
 | `temperature` | Number in range | "Enter a number from 0 to 1." |
 
@@ -478,6 +482,7 @@ Diff error codes: `github_access`, `github_network`, `github_server`,
 | `explain` | content to worker | `{requestId, providerId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}` |
 | `cancel` | content to worker | `{requestId}` | none |
 | `ping` | content to worker | none, every 20 s while requests are in flight | `pong` |
+| `setActiveProvider` | content to worker | `{providerId}` | `{ok: true}` or `{ok: false, error}`; the provider must exist; applies to the next run (REQ-PROV-6) |
 | `providers` | content to worker | none | `{active: {id, name, model, host}, all: [{id, name, model, host}]}` (never keys) |
 | `settings` | content to worker | none | `{ok: true, settings: {filters, contextLines}}`, the non-secret subset the page needs |
 | `keyStatus` | options to worker | none | `{ok: true, status: {providerId: true}}` for providers with a stored key |

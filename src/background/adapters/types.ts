@@ -21,3 +21,12 @@ export interface Adapter {
   build(provider: Provider, key: string | undefined, request: LlmRequest): BuiltRequest;
   parse(json: unknown, request: LlmRequest): ParsedReply;
 }
+
+/** Merges header sets; later sets replace earlier ones by case-insensitive name, so no name is sent twice. */
+export function mergeHeaders(...sets: Record<string, string>[]): Record<string, string> {
+  const merged = new Map<string, [string, string]>();
+  for (const set of sets) {
+    for (const [name, value] of Object.entries(set)) merged.set(name.toLowerCase(), [name, value]);
+  }
+  return Object.fromEntries(merged.values());
+}

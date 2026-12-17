@@ -27,11 +27,8 @@ export function resetJsonObjectMemory(): void {
 
 async function rejectsResponseFormat(response: Response): Promise<boolean> {
   if (response.status !== 400) return false;
-  try {
-    return (await response.text()).includes("response_format");
-  } catch {
-    return false;
-  }
+  // A read that fails because of a timeout or cancel propagates to the caller's abort-aware catch.
+  return (await response.text()).includes("response_format");
 }
 
 /**

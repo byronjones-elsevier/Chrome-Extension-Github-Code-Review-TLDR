@@ -5,11 +5,11 @@ import {
   DEFAULT_SETTINGS,
   normalizeBaseUrl,
   originPattern,
-  pageSettings,
   parseSettings,
   providerErrors,
   validateSettings,
 } from "../../src/shared/settings";
+import { pageSettings } from "../../src/shared/page-settings";
 
 const provider = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -131,6 +131,15 @@ describe("provider validation (section 3.2)", () => {
   it("allows custom headers for corporate gateways (REQ-SEC-9)", () => {
     expect(providerErrors({ ...provider, extraHeaders: { "X-Team": "platform" } })).toEqual({});
   });
+
+  it.each(["api-key", "X-Goog-Api-Key", "X-Auth-Token", "Proxy-Authorization", "x-secret"])(
+    "rejects the credential-bearing header %s",
+    (name) => {
+      expect(providerErrors({ ...provider, extraHeaders: { [name]: "v" } })["extraHeaders"]).toBe(
+        "Header name not allowed.",
+      );
+    },
+  );
 });
 
 describe("parseSettings (REQ-CFG-1, REQ-CFG-2)", () => {
@@ -168,8 +177,27 @@ describe("parseSettings (REQ-CFG-1, REQ-CFG-2)", () => {
   });
 
   it("validateSettings is strict for imports", () => {
-    expect(validateSettings({ diff: { contextLines: -1 } })).toEqual({ ok: false, keys: ["diff"] });
-    expect(validateSettings({ diff: { contextLines: 5 } }).ok).toBe(true);
+    expect(validateSettings({ schemaVersion: 1, diff: { contextLines: -1 } })).toEqual({
+      ok: false,
+      keys: ["diff"],
+      fields: ["diff.contextLines"],
+    });
+    expect(validateSettings({ schemaVersion: 1, diff: { contextLines: 5 } }).ok).toBe(true);
+  });
+
+  it("validateSettings rejects null, unrelated objects, and other versions", () => {
+    expect(validateSettings(null).ok).toBe(false);
+    expect(validateSettings([]).ok).toBe(false);
+    expect(validateSettings({ hello: "world" })).toMatchObject({
+      ok: false,
+      keys: ["schemaVersion"],
+    });
+    expect(validateSettings({ schemaVersion: 2 }).ok).toBe(false);
+  });
+
+  it("names the invalid field for a limit", () => {
+    const result = validateSettings({ schemaVersion: 1, limits: { requestTimeoutMs: 4999 } });
+    expect(result).toMatchObject({ ok: false, fields: ["limits.requestTimeoutMs"] });
   });
 });
 

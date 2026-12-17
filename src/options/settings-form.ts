@@ -1,6 +1,6 @@
 import { validateSettings, type Settings } from "../shared/settings";
 import { h } from "../ui/dom";
-import { checkField, fieldset, inputField, selectField, textareaField } from "./fields";
+import { checkField, fieldset, inputField, selectField, textareaField, type Field } from "./fields";
 
 /** The non-provider settings sections, edited together and saved with one button. */
 export function buildSettingsForm(
@@ -114,6 +114,7 @@ export function buildSettingsForm(
     text: "Save settings",
     attrs: { type: "submit" },
   });
+  save.id = "save-settings";
   const form = h("form", { class: "settings-form", attrs: { novalidate: "" } }, [
     fieldset("Hide these kinds of change", [formatting.row, comment.row, imports.row, moves.row]),
     fieldset("Diff", [context.row]),
@@ -163,17 +164,27 @@ export function buildSettingsForm(
     );
     next.limits = limitValues as Settings["limits"];
 
+    const controls: Record<string, Field<HTMLElement>> = {
+      "diff.contextLines": context,
+      "privacy.confirmAboveTokens": confirm,
+      "privacy.excludeGlobs": excludes,
+      "explain.language": language,
+      ...Object.fromEntries(limitFields.map(({ key, field }) => [`limits.${key}`, field])),
+    };
+    for (const field of Object.values(controls)) field.setError(null);
     const checked = validateSettings(next);
     if (!checked.ok) {
-      onError(`Check these sections: ${checked.keys.join(", ")}.`);
-      const sections: Record<string, HTMLElement> = {
-        diff: context.control,
-        privacy: confirm.control,
-        explain: language.control,
-        limits: limitFields[0]?.field.control ?? context.control,
-      };
-      const first = checked.keys.map((key) => sections[key]).find((el) => el !== undefined);
-      first?.focus();
+      const invalid = checked.fields.filter((path) => path in controls);
+      for (const path of invalid) controls[path]?.setError("Enter a value in the allowed range.");
+      onError(
+        invalid.length > 0
+          ? `Fix ${invalid.length} ${invalid.length === 1 ? "field" : "fields"} before saving.`
+          : `Check these sections: ${checked.keys.join(", ")}.`,
+      );
+      invalid
+        .map((path) => controls[path])
+        .find((field) => field !== undefined)
+        ?.control.focus();
       return;
     }
     onSave(checked.settings);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PageSettings } from "./settings";
+import type { PageSettings } from "./page-settings";
 import { isValidRouteParts } from "./route";
 import type { DiffError } from "./errors";
 
@@ -26,6 +26,7 @@ export function isDiffRequest(value: unknown): value is DiffRequest {
 export const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings") }),
   z.object({ type: z.literal("providers") }),
+  z.object({ type: z.literal("setActiveProvider"), providerId: z.string().min(1) }),
 ]);
 
 /** Messages from the options page only; the worker checks the sender's URL. */

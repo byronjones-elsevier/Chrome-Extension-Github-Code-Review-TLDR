@@ -41,6 +41,7 @@ async function deps(overrides: Partial<AdminDeps> = {}): Promise<AdminDeps> {
     optionsUrl: OPTIONS,
     areas,
     hasPermission: () => Promise.resolve(true),
+    storageRestricted: () => Promise.resolve(true),
     ...overrides,
   };
 }
@@ -178,5 +179,34 @@ describe("testConnection (REQ-PROV-4)", () => {
       await deps(),
     );
     expect(result).toMatchObject({ ok: false, error: { code: "no_provider" } });
+  });
+});
+
+describe("review fixes", () => {
+  it("switches the active provider from a page and rejects unknown ids", async () => {
+    const d = await deps();
+    expect(
+      await handleAdminMessage({ type: "setActiveProvider", providerId: "p1" }, page, d),
+    ).toEqual({
+      ok: true,
+    });
+    const bad = await handleAdminMessage({ type: "setActiveProvider", providerId: "zz" }, page, d);
+    expect(bad).toMatchObject({ ok: false, error: { code: "no_provider" } });
+  });
+
+  it("refuses to save a persistent key when storage is not restricted, but allows a session key", async () => {
+    const d = await deps({ storageRestricted: () => Promise.resolve(false) });
+    const persistent = await handleAdminMessage(
+      { type: "setKey", providerId: "p1", key: "sk-new", persistence: "persistent" },
+      options,
+      d,
+    );
+    expect(persistent).toMatchObject({ ok: false, error: { code: "storage_unrestricted" } });
+    const session = await handleAdminMessage(
+      { type: "setKey", providerId: "p1", key: "sk-new", persistence: "session" },
+      options,
+      d,
+    );
+    expect(session).toEqual({ ok: true });
   });
 });

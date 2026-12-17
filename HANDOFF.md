@@ -33,6 +33,7 @@ None.
 | --- | --- | --- | --- | --- | --- |
 | H-2 | M4 to M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M3 merge |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
+| H-12 | Add OIDC-based sign-in as an alternative to a stored API key for Anthropic and OpenAI, so no long-lived secret is stored | The owner wants no permanent secrets on the device | Needs a design decision first: neither API accepts an end-user OIDC login directly, so this means an OIDC token exchange through a gateway or workload-identity endpoint the owner names; spec section and requirement IDs, then a milestone | Byron Jones | none |
 | H-11 | Find the header container for the Conversation view in GitHub's new experience. The Files changed view is handled (beside the Diff settings gear); the Conversation view still uses the fixed bottom-right fallback | The button should sit in the header there too | Selector added with a note on the UI and view it targets; fixed fallback still covers a miss. Needs the container's tag, class, and `data-*` names from the new-experience Conversation page | Byron Jones | none |
 
 ## Decisions needed

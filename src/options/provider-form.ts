@@ -88,7 +88,7 @@ export function buildProviderForm(options: ProviderFormOptions): HTMLFormElement
     label: "Extra headers",
     value: headersToText(p?.extraHeaders ?? {}),
     rows: 3,
-    hint: "One per line as Name: value. Authorization, x-api-key, Host, and Cookie are set elsewhere or not allowed.",
+    hint: "One per line as Name: value. Names that carry credentials (key, token, secret, auth, cookie) are not allowed; use the API key field.",
   });
   const maxTokens = inputField("p-max", {
     label: "Max output tokens",

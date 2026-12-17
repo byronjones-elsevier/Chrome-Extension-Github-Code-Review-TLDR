@@ -104,3 +104,24 @@ describe("key custody (REQ-SEC-4, REQ-SEC-5)", () => {
     expect(JSON.stringify(local.data["settings"])).not.toContain("sk-secret");
   });
 });
+
+describe("key mutations", () => {
+  it("keeps the old key when the destination write fails", async () => {
+    const { areas, local, session } = setup();
+    await storeKey(areas, "p1", "persistent", "sk-old");
+    session.set = () => Promise.reject(new Error("quota"));
+    await expect(storeKey(areas, "p1", "session")).rejects.toThrow();
+    expect(await readKey(areas, provider("persistent"))).toBe("sk-old");
+    expect(local.data["secrets"]).toEqual({ p1: "sk-old" });
+  });
+
+  it("does not lose keys saved at the same time", async () => {
+    const { areas } = setup();
+    await Promise.all([
+      storeKey(areas, "p1", "persistent", "k1"),
+      storeKey(areas, "p2", "persistent", "k2"),
+      storeKey(areas, "p3", "persistent", "k3"),
+    ]);
+    expect(await keyStatus(areas)).toEqual({ p1: true, p2: true, p3: true });
+  });
+});

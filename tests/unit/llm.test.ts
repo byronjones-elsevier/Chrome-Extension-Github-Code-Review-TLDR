@@ -265,3 +265,35 @@ describe("callProvider (section 8 error mapping)", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "bad_request" } });
   });
 });
+
+describe("review fixes", () => {
+  it("replaces default headers case-insensitively instead of duplicating them", () => {
+    const custom = {
+      ...anthropic,
+      extraHeaders: { "Content-Type": "application/json", "Anthropic-Version": "2024-01-01" },
+    };
+    const built = anthropicAdapter.build(custom, "k", { system: "s", user: "u" });
+    const names = Object.keys(built.headers).map((n) => n.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    expect(built.headers["Anthropic-Version"]).toBe("2024-01-01");
+  });
+
+  it("reports a timeout when a 400 body stalls", async () => {
+    resetJsonObjectMemory();
+    const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {
+      const stalled = new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener("abort", () => controller.error(new Error("aborted")));
+        },
+      });
+      return Promise.resolve(new Response(stalled, { status: 400 }));
+    });
+    const result = await callProvider(
+      { ...openai },
+      "k",
+      { system: "s", user: "u", schema: { name: "n", jsonSchema: {} } },
+      { timeoutMs: 30, fetchImpl },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "timeout" } });
+  });
+});

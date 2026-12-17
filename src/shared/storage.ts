@@ -50,38 +50,49 @@ export async function readKey(areas: Areas, provider: Provider): Promise<string 
   return key === undefined || key === "" ? undefined : key;
 }
 
-async function removeEverywhere(areas: Areas, providerId: string): Promise<string | undefined> {
-  let found: string | undefined;
-  for (const area of [areas.local, areas.session]) {
-    const secrets = await readSecrets(area);
-    if (providerId in secrets) {
-      found ??= secrets[providerId];
-      delete secrets[providerId];
-      await writeSecrets(area, secrets);
-    }
+/** Key mutations run one at a time so concurrent messages cannot overwrite each other (REQ-SEC-4). */
+let queue: Promise<unknown> = Promise.resolve();
+function serialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function removeFrom(area: AreaLike, providerId: string): Promise<void> {
+  const secrets = await readSecrets(area);
+  if (providerId in secrets) {
+    delete secrets[providerId];
+    await writeSecrets(area, secrets);
   }
-  return found;
 }
 
 /**
- * Stores a key in the area for `persistence`, removing any copy in the other
- * area. With `key` undefined the existing key moves to the new area.
+ * Stores a key in the area for `persistence`, then removes any copy in the
+ * other area, so a failed write keeps the old key. With `key` undefined the
+ * existing key moves to the new area.
  */
-export async function storeKey(
+export function storeKey(
   areas: Areas,
   providerId: string,
   persistence: Provider["keyPersistence"],
   key?: string,
 ): Promise<void> {
-  const previous = await removeEverywhere(areas, providerId);
-  const value = key ?? previous;
-  if (value === undefined || value === "") return;
-  const area = areaFor(areas, persistence);
-  await writeSecrets(area, { ...(await readSecrets(area)), [providerId]: value });
+  return serialize(async () => {
+    const target = areaFor(areas, persistence);
+    const other = persistence === "persistent" ? areas.session : areas.local;
+    const value =
+      key ?? (await readSecrets(other))[providerId] ?? (await readSecrets(target))[providerId];
+    if (value === undefined || value === "") return;
+    await writeSecrets(target, { ...(await readSecrets(target)), [providerId]: value });
+    await removeFrom(other, providerId);
+  });
 }
 
-export async function deleteKey(areas: Areas, providerId: string): Promise<void> {
-  await removeEverywhere(areas, providerId);
+export function deleteKey(areas: Areas, providerId: string): Promise<void> {
+  return serialize(async () => {
+    await removeFrom(areas.local, providerId);
+    await removeFrom(areas.session, providerId);
+  });
 }
 
 /** Which providers have a stored key. Reveals no key material. */

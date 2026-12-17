@@ -8,12 +8,14 @@ import {
   type SettingsResponse,
   type TestResponse,
 } from "../shared/messages";
-import { originPattern, pageSettings, type Provider } from "../shared/settings";
+import { pageSettings } from "../shared/page-settings";
+import { originPattern, type Provider } from "../shared/settings";
 import {
   deleteKey,
   keyStatus,
   loadSettings,
   readKey,
+  saveSettings,
   storeKey,
   type Areas,
 } from "../shared/storage";
@@ -30,10 +32,28 @@ export interface AdminDeps {
   optionsUrl: string;
   areas: Areas;
   hasPermission: (pattern: string) => Promise<boolean>;
+  /** Whether `storage.local` is restricted to trusted contexts; persistent keys are refused otherwise. */
+  storageRestricted: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
 }
 
 type Reply = SettingsResponse | ProvidersResponse | KeyStatusResponse | AckResponse | TestResponse;
+
+const FAILURES: Record<string, string> = {
+  no_provider: "That provider no longer exists.",
+  storage_unrestricted:
+    'This browser cannot keep saved keys away from web pages. Turn off "Remember API key on this device" to keep the key for this session only.',
+  storage: "The extension could not save that. Try again.",
+};
+
+function failure(code: string): { ok: false; error: { code: string; message: string } } {
+  return { ok: false, error: { code, message: FAILURES[code] ?? FAILURES["storage"] ?? "" } };
+}
+
+/** Turns a rejected handler into a structured reply that carries no detail from the failure. */
+export function failureReply(): Reply {
+  return failure("storage");
+}
 
 const TEST_SYSTEM = "You are a connectivity check for a developer tool.";
 const TEST_USER = "Reply with the single word OK.";
@@ -92,6 +112,14 @@ export function handleAdminMessage(
         settings: pageSettings(settings),
       }));
     }
+    if (page.data.type === "setActiveProvider") {
+      const providerId = page.data.providerId;
+      return loadSettings(deps.areas).then(async ({ settings }) => {
+        if (!settings.providers.some((p) => p.id === providerId)) return failure("no_provider");
+        await saveSettings(deps.areas, { ...settings, activeProviderId: providerId });
+        return { ok: true as const };
+      });
+    }
     return loadSettings(deps.areas).then(({ settings }) => {
       const active = settings.providers.find((p) => p.id === settings.activeProviderId);
       return {
@@ -111,6 +139,16 @@ export function handleAdminMessage(
     case "keyStatus":
       return keyStatus(deps.areas).then((status) => ({ ok: true as const, status }));
     case "setKey":
+      if (data.persistence === "persistent") {
+        const { persistence, providerId, key } = data;
+        return deps.storageRestricted().then((restricted) =>
+          restricted
+            ? storeKey(deps.areas, providerId, persistence, key).then(() => ({
+                ok: true as const,
+              }))
+            : failure("storage_unrestricted"),
+        );
+      }
       return storeKey(deps.areas, data.providerId, data.persistence, data.key).then(() => ({
         ok: true as const,
       }));

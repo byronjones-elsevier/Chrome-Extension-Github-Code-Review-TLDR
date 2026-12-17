@@ -1,4 +1,4 @@
-import type { Adapter, ParsedReply } from "./types";
+import { mergeHeaders, type Adapter, type ParsedReply } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -7,11 +7,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** OpenAI-compatible Chat Completions (ENGINEERING.md section 3.6). */
 export const openAiAdapter: Adapter = {
   build(provider, key, request) {
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      ...provider.extraHeaders,
-    };
-    if (key !== undefined) headers["authorization"] = `Bearer ${key}`;
+    const headers = mergeHeaders(
+      { "content-type": "application/json" },
+      provider.extraHeaders,
+      key === undefined ? {} : { authorization: `Bearer ${key}` },
+    );
     const jsonMode = request.schema !== undefined && request.jsonObjectFallback === true;
     const system =
       jsonMode && request.schema !== undefined

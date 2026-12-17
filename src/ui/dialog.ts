@@ -17,10 +17,20 @@ export interface LoadSuccess {
 
 export type LoadResult = LoadSuccess | { ok: false; error: DiffError };
 
+export interface ProviderChoice {
+  active: { id: string; name: string; model: string } | null;
+  all: { id: string; name: string; model: string; host: string }[];
+}
+
 export interface DialogOptions {
   route: PullRoute;
   title: string;
   load: (signal: AbortSignal) => Promise<LoadResult>;
+  /** Provider choice for the header (REQ-PROV-6). Omitted when providers are unavailable. */
+  providers?: {
+    load: () => Promise<ProviderChoice | null>;
+    select: (id: string) => Promise<boolean>;
+  };
 }
 
 export interface Dialog {
@@ -102,6 +112,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     attrs: { role: "status", "aria-live": "polite" },
   });
   const body = h("div", { class: "body" });
+  const providerBox = h("div", { class: "provider-box" });
   const closeButton = h("button", { class: "btn", text: "Close", attrs: { type: "button" } });
   const dialog = h("dialog", { class: "gfd-dialog", attrs: { "aria-labelledby": "gfd-title" } }, [
     h("header", { class: "head" }, [
@@ -112,7 +123,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
           text: `${options.route.owner}/${options.route.repo} #${options.route.number}: ${options.title}`,
         }),
       ]),
-      closeButton,
+      h("div", { class: "head-actions" }, [providerBox, closeButton]),
     ]),
     status,
     body,
@@ -120,6 +131,38 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   root.append(dialog);
 
   let controller: AbortController | null = null;
+
+  async function showProviders(): Promise<void> {
+    const source = options.providers;
+    if (source === undefined) return;
+    const choice = await source.load();
+    if (choice === null || choice.all.length === 0) {
+      providerBox.replaceChildren(
+        h("span", { class: "muted", text: "No AI provider set up (open the extension settings)." }),
+      );
+      return;
+    }
+    const select = h(
+      "select",
+      { id: "gfd-provider" },
+      choice.all.map((item) =>
+        h("option", { text: `${item.name} (${item.model})`, attrs: { value: item.id } }),
+      ),
+    );
+    select.value = choice.active?.id ?? "";
+    select.addEventListener("change", () => {
+      void source.select(select.value).then((ok) => {
+        status.textContent = ok
+          ? "Provider changed. It applies to the next run."
+          : "Could not change the provider.";
+        if (!ok) select.value = choice.active?.id ?? "";
+      });
+    });
+    providerBox.replaceChildren(
+      h("label", { text: "AI provider", attrs: { for: "gfd-provider" } }),
+      select,
+    );
+  }
 
   closeButton.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => controller?.abort());
@@ -225,6 +268,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     open(): void {
       dialog.dataset["theme"] = colorTheme();
       if (!dialog.open) dialog.showModal();
+      void showProviders();
       void run();
     },
     dispose(): void {

@@ -1,5 +1,5 @@
 import type { SettingsResponse } from "../shared/messages";
-import { DEFAULT_PAGE_SETTINGS, type PageSettings } from "../shared/settings";
+import { DEFAULT_PAGE_SETTINGS, type PageSettings } from "../shared/page-settings";
 
 /**
  * Asks the service worker for the filter and context settings. The content

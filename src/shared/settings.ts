@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { DEFAULT_FILTERS, type Filters } from "../core/filters";
 import { DEFAULT_CONTEXT_LINES } from "./constants";
 
 /** Default `privacy.excludeGlobs` (ENGINEERING.md section 3.1). */
@@ -23,6 +22,9 @@ export const DEFAULT_EXCLUDE_GLOBS: readonly string[] = [
 
 /** Header names that are set through the key field, never as extra headers. */
 const RESERVED_HEADERS = new Set(["authorization", "x-api-key", "host", "cookie"]);
+
+/** Names that carry credentials belong in the key field, where they stay out of settings and exports (REQ-SEC-4). */
+const CREDENTIAL_HEADER = /key|token|secret|auth|password|credential|cookie|session/i;
 
 export const PROVIDER_MESSAGES = {
   baseUrl: "Enter a valid https URL (http is allowed only for localhost).",
@@ -76,7 +78,10 @@ const providerSchema = z.object({
     .refine(
       (headers) =>
         Object.keys(headers).every(
-          (name) => /^[A-Za-z0-9-]+$/.test(name) && !RESERVED_HEADERS.has(name.toLowerCase()),
+          (name) =>
+            /^[A-Za-z0-9-]+$/.test(name) &&
+            !RESERVED_HEADERS.has(name.toLowerCase()) &&
+            !CREDENTIAL_HEADER.test(name),
         ),
       PROVIDER_MESSAGES.header,
     )
@@ -217,12 +222,31 @@ export function parseSettings(raw: unknown): ParsedSettings {
   return { settings, invalidKeys };
 }
 
-/** Strict validation for writes and imports: any invalid key is an error. */
-export function validateSettings(
-  raw: unknown,
-): { ok: true; settings: Settings } | { ok: false; keys: string[] } {
+export type SettingsCheck =
+  | { ok: true; settings: Settings }
+  /** `keys` are the invalid sections; `fields` are `section.field` paths where known. */
+  | { ok: false; keys: string[]; fields: string[] };
+
+/**
+ * Strict validation for writes and imports: the value must be a settings object
+ * of the supported version and every section must be valid.
+ */
+export function validateSettings(raw: unknown): SettingsCheck {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, keys: ["settings"], fields: [] };
+  }
+  const record = raw as Record<string, unknown>;
+  if (record["schemaVersion"] !== 1) return { ok: false, keys: ["schemaVersion"], fields: [] };
   const { settings, invalidKeys } = parseSettings(raw);
-  return invalidKeys.length === 0 ? { ok: true, settings } : { ok: false, keys: invalidKeys };
+  if (invalidKeys.length === 0) return { ok: true, settings };
+  const fields: string[] = [];
+  for (const key of invalidKeys) {
+    if (!(key in SECTION_SCHEMAS) || key === "activeProviderId") continue;
+    const result = SECTION_SCHEMAS[key as SectionKey].safeParse(record[key]);
+    if (result.success) continue;
+    for (const issue of result.error.issues) fields.push([key, ...issue.path].join("."));
+  }
+  return { ok: false, keys: invalidKeys, fields };
 }
 
 /** The first validation message for a provider field set, keyed by field name. */
@@ -236,30 +260,6 @@ export function providerErrors(input: unknown): Record<string, string> {
   }
   return errors;
 }
-
-/** The subset of settings the content script needs; contains no provider details. */
-export interface PageSettings {
-  filters: Filters;
-  contextLines: number;
-}
-
-export function pageSettings(settings: Settings): PageSettings {
-  return {
-    filters: {
-      formatting: settings.filters.formatting,
-      comment: settings.filters.comment,
-      importReorder: settings.filters.importReorder,
-      moves: settings.filters.movesAndRenames,
-      renames: settings.filters.movesAndRenames,
-    },
-    contextLines: settings.diff.contextLines,
-  };
-}
-
-export const DEFAULT_PAGE_SETTINGS: PageSettings = {
-  filters: { ...DEFAULT_FILTERS },
-  contextLines: DEFAULT_CONTEXT_LINES,
-};
 
 /** The export document: settings without keys (REQ-CFG-3). */
 export function exportSettings(settings: Settings): string {

@@ -165,10 +165,18 @@ test("exports without keys and rejects an invalid import (REQ-CFG-3)", async () 
   await page.locator("#import-file").setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ diff: { contextLines: 99 } })),
+    buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, diff: { contextLines: 99 } })),
   });
   await expect(page.locator("#status")).toHaveText(
     "Nothing was imported. Check these sections: diff.",
+  );
+  await page.locator("#import-file").setInputFiles({
+    name: "null.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("null"),
+  });
+  await expect(page.locator("#status")).toHaveText(
+    "Nothing was imported. Check these sections: settings.",
   );
   await expect(page.locator("li.provider")).toHaveCount(1);
 });
@@ -211,6 +219,43 @@ test("filter settings reach the dialog through the service worker (REQ-CFG-1)", 
   await expect(page.locator(".summary")).toHaveText(
     "Showing 4 of 4 changed blocks in 2 files. Hidden: 1 renamed.",
   );
+});
+
+test("the dialog shows the active provider and switches it (REQ-PROV-6)", async () => {
+  await context.addCookies([
+    {
+      name: "user_session",
+      value: "1",
+      domain: "github.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const options = await openOptions();
+  await addProvider(options, { name: "First" });
+  await addProvider(options, { name: "Second" });
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/files");
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  const select = page.getByLabel("AI provider");
+  await expect(select).toContainText("Second");
+  await select.selectOption({ label: "Second (test-model)" });
+  await expect(page.getByRole("status").first()).toContainText("Provider changed");
+  await options.reload();
+  await expect(options.locator("li.provider", { hasText: "Second" })).toContainText("Active");
+});
+
+test("shows a field error for an out-of-range limit (REQ-A11Y-7)", async () => {
+  const page = await openOptions();
+  await page.getByLabel("Request timeout (milliseconds)").fill("4999");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByLabel("Request timeout (milliseconds)")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(page.getByLabel("Request timeout (milliseconds)")).toBeFocused();
+  await expect(page.getByLabel("Parallel requests")).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("has no accessibility violations on the settings page (REQ-A11Y-*)", async () => {

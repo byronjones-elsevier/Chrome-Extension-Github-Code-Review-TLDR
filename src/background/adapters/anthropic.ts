@@ -1,4 +1,4 @@
-import type { Adapter, ParsedReply } from "./types";
+import { mergeHeaders, type Adapter, type ParsedReply } from "./types";
 
 const TOOL_NAME = "report_explanations";
 
@@ -9,12 +9,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Anthropic Messages API (ENGINEERING.md section 3.6). */
 export const anthropicAdapter: Adapter = {
   build(provider, key, request) {
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      "anthropic-version": "2023-06-01",
-      ...provider.extraHeaders,
-    };
-    if (key !== undefined) headers["x-api-key"] = key;
+    const headers = mergeHeaders(
+      { "content-type": "application/json", "anthropic-version": "2023-06-01" },
+      provider.extraHeaders,
+      key === undefined ? {} : { "x-api-key": key },
+    );
     const body: Record<string, unknown> = {
       model: provider.model,
       max_tokens: provider.maxOutputTokens,
