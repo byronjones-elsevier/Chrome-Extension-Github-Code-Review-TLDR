@@ -2,6 +2,7 @@ import { h } from "../ui/dom";
 
 export interface Field<T extends HTMLElement> {
   row: HTMLElement;
+  label: string;
   control: T;
   /** Shows or clears an error under the control and marks it invalid. */
   setError(message: string | null): void;
@@ -34,6 +35,7 @@ function build<T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElem
   children.push(error);
   return {
     row: h("div", { class: inline ? "field check" : "field" }, children),
+    label: common.label,
     control,
     setError(message) {
       error.textContent = message ?? "";
@@ -88,4 +90,47 @@ export function textareaField(
 
 export function fieldset(legend: string, children: Node[]): HTMLFieldSetElement {
   return h("fieldset", {}, [h("legend", { text: legend }), ...children]);
+}
+
+export interface ErrorSummary {
+  element: HTMLElement;
+  /** Lists each invalid field with a link to it, or clears the list when `fields` is empty. */
+  show(fields: readonly { field: Field<HTMLElement>; message: string }[]): void;
+}
+
+/** The summary at the top of a form that lists every error (REQ-A11Y-7). */
+export function errorSummary(): ErrorSummary {
+  const element = h("div", {
+    class: "error-summary",
+    attrs: { role: "alert", tabindex: "-1" },
+  });
+  return {
+    element,
+    show(fields) {
+      if (fields.length === 0) {
+        element.replaceChildren();
+        return;
+      }
+      element.replaceChildren(
+        h("p", {
+          text: `Fix ${fields.length} ${fields.length === 1 ? "field" : "fields"} before saving:`,
+        }),
+        h(
+          "ul",
+          {},
+          fields.map(({ field, message }) => {
+            const link = h("a", {
+              text: `${field.label}: ${message}`,
+              attrs: { href: `#${field.control.id}` },
+            });
+            link.addEventListener("click", (event) => {
+              event.preventDefault();
+              field.control.focus();
+            });
+            return h("li", {}, [link]);
+          }),
+        ),
+      );
+    },
+  };
 }

@@ -130,12 +130,14 @@ function mount(route: PullRoute): void {
   sheet.replaceSync(styles);
   root.adoptedStyleSheets = [sheet];
 
+  // One id per dialog: a "Send once" grant covers this dialog in this tab and nothing else.
+  const dialogId = crypto.randomUUID();
   const dialog = createDialog(root, {
     route,
     title: pullTitle(route),
     load: (signal) => loadFocusedDiff(route, signal),
     providers: { load: requestProviders, select: selectProvider },
-    explain: () => createExplainController(route, pullTitle(route)),
+    explain: () => createExplainController(route, pullTitle(route), dialogId),
   });
   const button = h("button", {
     class: "open-btn",

@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../src/core/hash";
 import { describe, expect, it, vi } from "vitest";
 import { handleAdminMessage, type AdminDeps } from "../../src/background/admin";
 import { defaultSettings, type Provider } from "../../src/shared/settings";
@@ -51,7 +52,9 @@ async function deps(overrides: Partial<AdminDeps> = {}): Promise<AdminDeps> {
   };
 }
 
-const page = { id: "abc", url: "https://github.com/o/r/pull/1" };
+const page = { id: "abc", url: "https://github.com/o/r/pull/1", tab: { id: 7 } };
+const FINGERPRINT = await sha256Hex("https://api.anthropic.com");
+const DIALOG = "aaaaaaaa-1111";
 const options = { id: "abc", url: OPTIONS };
 
 describe("page messages", () => {
@@ -77,6 +80,7 @@ describe("page messages", () => {
         name: "Claude",
         model: "m",
         host: "api.anthropic.com",
+        endpoint: FINGERPRINT,
       },
       all: [
         {
@@ -86,6 +90,7 @@ describe("page messages", () => {
           name: "Claude",
           model: "m",
           host: "api.anthropic.com",
+          endpoint: FINGERPRINT,
         },
       ],
     });
@@ -229,5 +234,61 @@ describe("review fixes", () => {
       d,
     );
     expect(session).toEqual({ ok: true });
+  });
+});
+
+describe("consent messages", () => {
+  it("reports, sets, ends, lists, and removes consent", async () => {
+    const d = await deps();
+    const settings = (await import("../../src/shared/storage")).loadSettings;
+    const loaded = (await settings(d.areas)).settings;
+    loaded.privacy.consentMode = "ask";
+    await (await import("../../src/shared/storage")).saveSettings(d.areas, loaded);
+    const ask = { type: "consentStatus", repo: "o/r", dialogId: DIALOG };
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "ask" });
+    await handleAdminMessage(
+      { type: "setConsent", repo: "o/r", dialogId: DIALOG, decision: "once" },
+      page,
+      d,
+    );
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "granted" });
+    // A different tab asking about the same repository is still asked.
+    expect(await handleAdminMessage(ask, { ...page, tab: { id: 8 } }, d)).toEqual({
+      ok: true,
+      state: "ask",
+    });
+    await handleAdminMessage({ type: "endConsent", repo: "o/r", dialogId: DIALOG }, page, d);
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "ask" });
+    await handleAdminMessage(
+      { type: "setConsent", repo: "o/r", dialogId: DIALOG, decision: "always" },
+      page,
+      d,
+    );
+    expect(await handleAdminMessage({ type: "listConsent" }, options, d)).toEqual({
+      ok: true,
+      repos: { "o/r": "allow" },
+    });
+    await handleAdminMessage({ type: "removeConsent", repo: "o/r" }, options, d);
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "ask" });
+  });
+
+  it("lets only the options page list or remove consent, and rejects bad repository names", async () => {
+    const d = await deps();
+    expect(handleAdminMessage({ type: "listConsent" }, page, d)).toBeNull();
+    expect(handleAdminMessage({ type: "removeConsent", repo: "o/r" }, page, d)).toBeNull();
+    expect(
+      handleAdminMessage(
+        { type: "setConsent", repo: "x y", dialogId: DIALOG, decision: "once" },
+        page,
+        d,
+      ),
+    ).toBeNull();
+    expect(
+      handleAdminMessage(
+        { type: "consentStatus", repo: "o/r", dialogId: DIALOG },
+        { id: "abc", url: "https://evil.example/" },
+        d,
+      ),
+    ).toBeNull();
   });
 });

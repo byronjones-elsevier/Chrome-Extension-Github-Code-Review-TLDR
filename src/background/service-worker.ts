@@ -1,4 +1,5 @@
 import { failureReply, handleAdminMessage } from "./admin";
+import { log } from "../shared/log";
 import { createCache, indexedDbStore } from "./cache";
 import { attachLlmPort } from "./explain";
 import { handleMessage } from "./handle-message";
@@ -12,7 +13,10 @@ let restricted: Promise<boolean> = Promise.resolve(false);
 function restrictStorage(): Promise<boolean> {
   restricted = chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }).then(
     () => true,
-    () => false,
+    () => {
+      log("warn", "storage_unrestricted");
+      return false;
+    },
   );
   return restricted;
 }
@@ -49,6 +53,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   const pending =
     handleMessage(message, sender, chrome.runtime.id) ?? handleAdminMessage(message, sender, deps);
   if (pending === null) return false;
-  void pending.then(sendResponse, () => sendResponse(failureReply()));
+  void pending.then(sendResponse, () => {
+    log("warn", "handler_failed");
+    sendResponse(failureReply());
+  });
   return true;
 });

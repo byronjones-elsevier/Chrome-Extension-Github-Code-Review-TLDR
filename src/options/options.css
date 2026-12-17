@@ -226,3 +226,19 @@ label.btn:has(+ input[type="file"]:focus-visible) {
 .status:empty {
   display: none;
 }
+
+.error-summary:empty {
+  display: none;
+}
+
+.error-summary {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger, #cf222e);
+  border-radius: 6px;
+}
+
+.error-summary p {
+  margin: 0 0 4px;
+  font-weight: 600;
+}

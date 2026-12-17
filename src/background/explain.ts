@@ -1,7 +1,10 @@
+import { sha256Hex } from "../core/hash";
 import { OUTPUT_JSON_SCHEMA, SCHEMA_NAME } from "../ai/schema";
 import { portMessageSchema, type PortMessage } from "../shared/messages";
+import { consentFor, dialogScope } from "../shared/consent";
 import { originPattern } from "../shared/settings";
 import { loadSettings, readKey, type Areas } from "../shared/storage";
+import { log } from "../shared/log";
 import { llmError, type LlmError } from "./errors";
 import { callProvider } from "./llm";
 import { withRetry } from "./retry";
@@ -18,30 +21,12 @@ export type ExplainResult = { ok: true; result: unknown } | { ok: false; error: 
 
 type ExplainMessage = Extract<PortMessage, { type: "explain" }>;
 
-/**
- * Until the consent prompt exists, code is sent only when the owner chose
- * "Always allow" in settings; "ask" and "deny" both block (REQ-SEC-1).
- */
-function consentError(
-  mode: "ask" | "allow" | "deny",
-  context: { providerName: string; host: string },
-): LlmError | null {
-  if (mode === "allow") return null;
-  if (mode === "ask") {
-    return {
-      code: "no_consent",
-      message:
-        'Explanations send code to your provider. Choose "Always allow" under Privacy in settings to turn them on.',
-    };
-  }
-  return llmError("no_consent", context);
-}
-
 /** Answers one `explain` request. The worker, not the page, enforces consent and permission. */
 export async function runExplain(
   message: ExplainMessage,
   signal: AbortSignal,
   deps: ExplainWorkerDeps,
+  tabId?: number,
 ): Promise<ExplainResult> {
   const { settings } = await loadSettings(deps.areas);
   const provider = settings.providers.find((item) => item.id === message.providerId);
@@ -50,8 +35,19 @@ export async function runExplain(
   }
   const host = new URL(provider.baseUrl).host;
   const context = { providerName: provider.name, host };
-  const blocked = consentError(settings.privacy.consentMode, context);
-  if (blocked !== null) return { ok: false, error: blocked };
+  // The owner approved a specific endpoint; if the provider was edited since, ask again.
+  if ((await sha256Hex(provider.baseUrl)) !== message.endpoint) {
+    return { ok: false, error: llmError("endpoint_changed", context) };
+  }
+  const consent = await consentFor(
+    deps.areas,
+    settings.privacy.consentMode,
+    message.repo,
+    dialogScope(tabId, message.dialogId),
+  );
+  if (consent.state !== "granted") {
+    return { ok: false, error: llmError("no_consent", context) };
+  }
   if (!(await deps.hasPermission(originPattern(provider.baseUrl)))) {
     return { ok: false, error: llmError("no_permission", context) };
   }
@@ -83,7 +79,13 @@ export async function runExplain(
 
 export interface PortLike {
   name: string;
-  sender?: { id?: string | undefined; url?: string | undefined } | undefined;
+  sender?:
+    | {
+        id?: string | undefined;
+        url?: string | undefined;
+        tab?: { id?: number | undefined } | undefined;
+      }
+    | undefined;
   postMessage(message: unknown): void;
   onMessage: { addListener(listener: (message: unknown) => void): void };
   onDisconnect: { addListener(listener: () => void): void };
@@ -109,11 +111,11 @@ export function attachLlmPort(port: PortLike, deps: ExplainWorkerDeps): void {
     } else {
       const controller = new AbortController();
       inFlight.set(message.requestId, controller);
-      void runExplain(message, controller.signal, deps)
-        .catch((): ExplainResult => ({
-          ok: false,
-          error: llmError("network", { providerName: "", host: "" }),
-        }))
+      void runExplain(message, controller.signal, deps, port.sender?.tab?.id)
+        .catch((): ExplainResult => {
+          log("warn", "explain_failed");
+          return { ok: false, error: llmError("network", { providerName: "", host: "" }) };
+        })
         .then((result) => {
           inFlight.delete(message.requestId);
           if (!controller.signal.aborted) {
