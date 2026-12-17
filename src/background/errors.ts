@@ -2,6 +2,7 @@ export type LlmErrorCode =
   | "no_provider"
   | "no_permission"
   | "no_consent"
+  | "endpoint_changed"
   | "auth"
   | "rate_limit"
   | "timeout"
@@ -35,6 +36,11 @@ export function llmError(code: LlmErrorCode, context: ErrorContext): LlmError {
       };
     case "no_consent":
       return { code, message: "AI explanations are disabled for this repository." };
+    case "endpoint_changed":
+      return {
+        code,
+        message: `The address of ${name} changed after you approved sending. Close and reopen this dialog to review it.`,
+      };
     case "auth":
       return { code, message: `${name} rejected the API key.` };
     case "rate_limit":

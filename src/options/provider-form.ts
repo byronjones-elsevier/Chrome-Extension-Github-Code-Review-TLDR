@@ -1,6 +1,14 @@
 import { providerErrors, normalizeBaseUrl, type Provider } from "../shared/settings";
 import { h } from "../ui/dom";
-import { checkField, fieldset, inputField, selectField, textareaField } from "./fields";
+import {
+  checkField,
+  errorSummary,
+  fieldset,
+  inputField,
+  selectField,
+  textareaField,
+  type Field,
+} from "./fields";
 
 export interface ProviderFormResult {
   provider: Provider;
@@ -132,7 +140,9 @@ export function buildProviderForm(options: ProviderFormOptions): HTMLFormElement
     actions.push(deleteKey);
   }
 
+  const summary = errorSummary();
   const form = h("form", { class: "provider-form", attrs: { novalidate: "" } }, [
+    summary.element,
     h("h3", { text: p === null ? "Add provider" : `Edit ${p.name}` }),
     fieldset("Provider", [name.row, kind.row, baseUrl.row, model.row]),
     fieldset("Credentials", [key.row, remember.row, headers.row]),
@@ -169,14 +179,15 @@ export function buildProviderForm(options: ProviderFormOptions): HTMLFormElement
       ["maxOutputTokens", maxTokens],
       ["temperature", temperature],
     ] as const;
-    let first: HTMLElement | null = null;
-    for (const [field, control] of fields) {
-      const message = errors[field] ?? null;
+    const shown: { field: Field<HTMLElement>; message: string }[] = [];
+    for (const [fieldName, control] of fields) {
+      const message = errors[fieldName] ?? null;
       control.setError(message);
-      if (message !== null) first ??= control.control;
+      if (message !== null) shown.push({ field: control, message });
     }
-    if (first !== null) {
-      first.focus();
+    summary.show(shown);
+    if (shown.length > 0) {
+      shown[0]?.field.control.focus();
       return;
     }
     const typedKey = key.control.value.trim();

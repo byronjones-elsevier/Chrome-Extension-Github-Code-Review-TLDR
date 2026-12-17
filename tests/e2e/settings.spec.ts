@@ -84,6 +84,8 @@ async function addProvider(
   if (options.remember === false)
     await page.getByLabel("Remember API key on this device").uncheck();
   await page.getByRole("button", { name: "Save provider" }).click();
+  // The page redraws when the save finishes; editing before then would be discarded.
+  await expect(page.locator("#status")).toContainText(`Saved ${options.name ?? "Local Claude"}.`);
 }
 
 test("adds a provider, stores the key out of sight, and tests the connection (REQ-PROV-*, REQ-SEC-4)", async () => {
@@ -253,7 +255,7 @@ test("the dialog shows the active provider and switches it (REQ-PROV-6)", async 
   const page = await context.newPage();
   await page.goto("https://github.com/octo/repo/pull/8/files");
   await page.getByRole("button", { name: /TL;DR/ }).click();
-  await expect(page.locator(".explainbar")).toContainText("Explanations finished");
+  await expect(page.locator(".explainbar")).toContainText("Send code from");
   const select = page.getByLabel("AI provider");
   await expect(select).toContainText("Second");
   await select.selectOption({ label: "Second (test-model)" });
@@ -345,15 +347,178 @@ test("keeps explanations when hidden changes are shown", async () => {
   expect(await page.locator(".explain-text").count()).toBeGreaterThanOrEqual(before);
 });
 
-test("sends nothing while consent is 'ask' (REQ-SEC-1)", async () => {
+async function openDialog(url: string, scheme?: "light" | "dark"): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(url);
+  // The dialog copies the page's color mode when it opens, so set it first.
+  if (scheme !== undefined) {
+    await page.evaluate(
+      (mode) => document.documentElement.setAttribute("data-color-mode", mode),
+      scheme,
+    );
+  }
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  return page;
+}
+
+const explainRequests = (): number =>
+  provider.requests.filter((r) => r.body.includes("tool_choice")).length;
+
+test("asks before sending and sends nothing until the owner agrees (REQ-SEC-1)", async () => {
   await signIn();
   const options = await openOptions();
   await addProvider(options, { key: KEY });
-  const page = await context.newPage();
-  await page.goto("https://github.com/octo/repo/pull/8/files");
-  await page.getByRole("button", { name: /TL;DR/ }).click();
-  await expect(page.locator(".explain-state.bad").first()).toContainText("Always allow");
-  expect(provider.requests.filter((r) => r.body.includes("tool_choice"))).toHaveLength(0);
+  const page = await openDialog("https://github.com/octo/repo/pull/12/files");
+  const bar = page.locator(".explainbar");
+  await expect(bar).toContainText("Send code from octo/repo to Local Claude (127.0.0.1:");
+  await expect(bar).toContainText(
+    "Secrets are redacted automatically, but redaction is not guaranteed.",
+  );
+  await expect(page.getByRole("button", { name: "Send once" })).toBeFocused();
+  expect(explainRequests()).toBe(0);
+
+  await page.getByText("Preview payload").click();
+  const preview = page.locator(".payload");
+  await expect(preview).toContainText("[REDACTED:api-key]");
+  await expect(preview).not.toContainText("zzzzzzzz");
+  await expect(preview).not.toContainText("hunter2");
+  await expect(preview).not.toContainText(".env");
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(bar).toContainText("Explanations were not sent.");
+  expect(explainRequests()).toBe(0);
+});
+
+test("'Send once' covers one dialog session and 'Always for this repo' is remembered and revocable (section 7.2)", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  let page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await page.getByRole("button", { name: "Send once" }).click();
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  expect(explainRequests()).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  // Ending the grant is a message sent as the dialog closes; wait until the worker has it.
+  await expect
+    .poll(async () =>
+      context
+        .serviceWorkers()[0]
+        ?.evaluate(
+          async () =>
+            Object.keys(
+              ((await chrome.storage.session.get("onceGrants"))["onceGrants"] as
+                object | undefined) ?? {},
+            ).length,
+        ),
+    )
+    .toBe(0);
+  await page.close();
+
+  // The grant ended with the dialog; clear the cache so the next run has something to send.
+  await options.reload();
+  await options.getByRole("button", { name: "Clear explanation cache" }).click();
+  await expect(options.locator("#status")).toHaveText("Cleared the explanation cache.");
+  page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.getByRole("button", { name: "Send once" })).toBeVisible();
+  const before = explainRequests();
+  await page.getByRole("button", { name: "Always for this repo" }).click();
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  expect(explainRequests()).toBeGreaterThan(before);
+
+  await options.reload();
+  const item = options.locator("li.provider", { hasText: "octo/repo" });
+  await expect(item).toContainText("Always send");
+  await item.getByRole("button", { name: "Remove octo/repo" }).click();
+  await expect(options.locator("#status")).toContainText(
+    "Removed the saved decision for octo/repo",
+  );
+  await expect(options.getByText("No repository has been allowed yet.")).toBeVisible();
+});
+
+test("'Send once' in one tab does not cover another tab or dialog for the same repository", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  const first = await openDialog("https://github.com/octo/repo/pull/12/files");
+  await first.getByRole("button", { name: "Send once" }).click();
+  await expect(first.locator(".explainbar")).toContainText("Explanations finished.");
+  const sent = explainRequests();
+  // A second tab on the same repository and a different pull request is asked on its own.
+  const second = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(second.getByRole("button", { name: "Send once" })).toBeVisible();
+  expect(explainRequests()).toBe(sent);
+  // Closing the second dialog does not end the first one's grant.
+  await second.keyboard.press("Escape");
+  await expect(first.locator("dialog")).toBeVisible();
+});
+
+test("warns when secret redaction is turned off", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  await options.getByLabel("Redact secrets before sending").uncheck();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+  const page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText(
+    "secret redaction is turned off in settings",
+  );
+  await expect(page.locator(".explainbar")).not.toContainText("Secrets are redacted automatically");
+});
+
+test("says explanations are disabled when settings never send code", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  await options.getByLabel("Sending code to a provider").selectOption("deny");
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+  const page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText(
+    "AI explanations are disabled in settings.",
+  );
+  expect(explainRequests()).toBe(0);
+});
+
+test("the consent prompt is keyboard operable and passes axe in light and dark (REQ-A11Y-*)", async () => {
+  await signIn();
+  const options = await openOptions();
+  await addProvider(options, { key: KEY });
+  for (const scheme of ["light", "dark"] as const) {
+    const themed = await openDialog("https://github.com/octo/repo/pull/8/files", scheme);
+    await expect(themed.locator("dialog")).toHaveAttribute("data-theme", scheme);
+    await expect(themed.getByRole("button", { name: "Send once" })).toBeFocused();
+    // Open the preview so its scroll region is scanned too.
+    await themed.getByText("Preview payload").click();
+    await expect(themed.getByRole("region", { name: "Payload that would be sent" })).toBeVisible();
+    const results = await new AxeBuilder({ page: themed }).analyze();
+    expect(results.violations, scheme).toEqual([]);
+    await themed.close();
+  }
+  const page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.getByRole("button", { name: "Send once" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Always for this repo" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".explainbar")).toContainText("Explanations were not sent.");
+  // Answering replaces the buttons; focus must stay inside the dialog.
+  await expect(page.locator("dialog :focus")).toHaveCount(1);
+  await options.emulateMedia({ colorScheme: "dark" });
+  expect((await new AxeBuilder({ page: options }).analyze()).violations).toEqual([]);
+});
+
+test("lists every invalid field in a summary at the top of the form (REQ-A11Y-7)", async () => {
+  const page = await openOptions();
+  await page.getByLabel("Request timeout (milliseconds)").fill("4999");
+  await page.getByLabel("Context lines around each change").fill("99");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  const summary = page.locator(".error-summary");
+  await expect(summary).toHaveAttribute("role", "alert");
+  await expect(summary).toContainText("Fix 2 fields before saving");
+  await expect(summary.getByRole("link", { name: /Request timeout/ })).toBeVisible();
+  await summary.getByRole("link", { name: /Context lines/ }).click();
+  await expect(page.getByLabel("Context lines around each change")).toBeFocused();
 });
 
 test("never sends excluded files and redacts secrets (REQ-SEC-2, REQ-SEC-3)", async () => {
@@ -363,7 +528,7 @@ test("never sends excluded files and redacts secrets (REQ-SEC-2, REQ-SEC-3)", as
   await page.goto("https://github.com/octo/repo/pull/12/files");
   await page.getByRole("button", { name: /TL;DR/ }).click();
   await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
-  await expect(page.getByText("Not sent to the AI provider (excluded file).")).toBeVisible();
+  await expect(page.getByText("Excluded from AI.")).toBeVisible();
   const sent = provider.requests.map((r) => r.body).join("\n");
   expect(sent).toContain("[REDACTED:api-key]");
   expect(sent).not.toContain("zzzzzzzz");

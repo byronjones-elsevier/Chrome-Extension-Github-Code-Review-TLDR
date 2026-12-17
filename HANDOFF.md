@@ -4,24 +4,23 @@ Outstanding work only. Last updated: 2026-12-17T23:00:00Z
 
 ## Status
 
-- In flight: none. The M4 branch completes its task.
-- Verified 2026-12-17T21:52:26Z: `npm run typecheck`, `lint`, `format:check`, `lint:md`,
+- In flight: none. The M5 branch completes its task.
+- Verified 2026-12-17T22:40:04Z: `npm run typecheck`, `lint`, `format:check`, `lint:md`,
   `test` (unit), `test:e2e` (Playwright), `build`, and `npm audit` pass locally.
 - `AUTO_CI` is unset, so CI runs only when started manually.
 
 ## Resume here
 
-Start milestone M5 (consent prompt, payload preview, hardening, accessibility pass) after M4 is merged:
+Start milestone M6 (packaging, release workflow, docs) after the Makefile branch is merged:
 
 ```bash
 git switch main && git pull
-git switch -c feat/m5-consent-hardening
+git switch -c feat/m6-packaging
 npm ci && npx playwright install chromium
 ```
 
-Then follow `ENGINEERING.md` section 10.3, row M5 and H-13. Redaction and
-excludes already ship (moved up into M4); the worker currently sends code only
-when Privacy is "Always allow".
+Then follow `ENGINEERING.md` section 10.3, row M6. The Makefile exists; H-16 and
+H-17 are open.
 
 ## In progress
 
@@ -31,10 +30,9 @@ None.
 
 | ID | Item | Reason | Acceptance | Owner | Blocked by |
 | --- | --- | --- | --- | --- | --- |
-| H-2 | M5 and M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M4 merge |
+| H-2 | M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M5 merge |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
 | H-12 | Add account sign-in (OIDC/OAuth) as an alternative to a stored API key for Anthropic and OpenAI, so no long-lived secret is stored | The owner wants no permanent secrets on the device. Earlier notes said neither API accepts an end-user login; the owner supplied the vendors' own sign-in docs, which must be read first and may change that | Docs read and a design recorded (flow, redirect handling in an MV3 extension, token storage and refresh, scopes, which plans qualify), requirement IDs, then a milestone. Docs: support.claude.com articles 19079089 and 19079163; developers.openai.com cookbook article "sign-in-with-chatgpt" and developers.openai.com/siwc/quickstart | Byron Jones with Claude | none |
-| H-13 | Consent is not yet asked per repository: code is sent only when Privacy is "Always allow"; "Ask" blocks with a message. Add the prompt, "Send once", "Always for this repo", and "Preview payload" | REQ-SEC-1, section 7.2 are milestone M5 | Prompt and preview in the dialog, `repoConsent` stored and enforced by the worker, tests | Byron Jones with Claude | none |
 | H-14 | The pull request description is never sent: the setting `includePrDescription` exists but nothing reads the description from the page | Only the title is available to the content script in M4 | Description read from the page or the GitHub API, truncated, redacted, and sent only when enabled; or the setting removed | Byron Jones with Claude | none |
 | H-16 | The Makefile has no `clean`, `distclean`, or `purge` targets | They need recursive deletion, which the agent's rules deny, so the owner must decide: add them by hand, or allow the deletion for these lines | Targets added per `agents/makefile.md` section 11 | Byron Jones | none |
 | H-17 | CI does not call the Makefile; `.github/workflows/ci.yml` runs npm scripts directly | `agents/makefile.md` wants CI to call `make ci/*`; it cannot be tested locally | Workflow calls `make ci/all` (or the `ci/*` steps), run once manually and green | Byron Jones with Claude | none |
