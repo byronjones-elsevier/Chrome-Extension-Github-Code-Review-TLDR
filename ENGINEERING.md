@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.3, design approved by owner. Milestone M0 scaffold implemented; no product code yet |
-| Last reviewed against code | 2026-12-17T16:14:39Z (M0 scaffold) |
+| Status | Draft 0.4, design approved by owner. Milestones M0 and M1 implemented |
+| Last reviewed against code | 2026-12-17T17:18:29Z (M1) |
 | Base branch | `main` |
 | Audience | Engineers and agents who will build, review, and maintain the extension |
 
@@ -75,7 +75,14 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
   route is no longer a PR page.
 - REQ-PAGE-4: The extension MUST NOT scrape diff content from the page DOM. It
   MUST obtain the diff by fetching `https://github.com/<owner>/<repo>/pull/<n>.diff`
-  from the content script with `credentials: "include"` (same origin).
+  from the service worker with `credentials: "include"`, following the redirect
+  GitHub issues to `https://patch-diff.githubusercontent.com/`. The content
+  script cannot do this itself: that host sends no CORS headers (verified
+  2026-12-17 on a public pull request), so a content-script fetch cannot read the
+  redirected response. The worker MUST rebuild the URL from a validated
+  `{owner, repo, number}` and MUST NOT fetch any other URL on request of a
+  content script. The worker MUST stop reading after the diff size limit
+  (section 3.3).
 - REQ-PAGE-5: If the fetch returns 401, 403, 404, or a login redirect, the
   dialog MUST show the "not signed in or no access" error (section 8).
 - REQ-PAGE-6: The extension MUST NOT modify GitHub's own DOM other than adding
@@ -90,9 +97,12 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
 - REQ-DIFF-2: A **change block** is a maximal run of consecutive `-`/`+` lines
   inside a hunk, bounded by context lines or hunk edges. Classification is per
   block (D-8).
-- REQ-DIFF-3: A **section** is a group of material blocks in one file whose
+- REQ-DIFF-3: A **section** is a group of material blocks in one hunk whose
   gaps are at most `2 * contextLines` unchanged lines, rendered with
-  `contextLines` (default 3) lines of context on each side.
+  `contextLines` (default 3) lines of context on each side. Blocks in different
+  hunks never merge, because the lines between hunks are unknown. Context is
+  limited to what the diff carries (GitHub's `.diff` has 3 lines), so a larger
+  `contextLines` has no further effect.
 - REQ-DIFF-4: Each section MUST show new-file line numbers (old-file numbers
   for pure deletions) and a link to the same location in GitHub's Files changed
   view.
@@ -233,8 +243,8 @@ settings. Precedence when several match is given in section 5.4.
   `keyPersistence: "persistent"` (`storage.local`). Unchecked stores it with
   `keyPersistence: "session"` (`storage.session`, cleared when the browser
   closes), and the dialog asks for the key again when it is missing.
-- REQ-SEC-6 (network allowlist): The only destinations are `github.com` and
-  origins the user has granted for configured providers. The extension page CSP
+- REQ-SEC-6 (network allowlist): The only destinations are `github.com`,
+  `patch-diff.githubusercontent.com`, and origins the user has granted for configured providers. The extension page CSP
   enforces this ceiling (section 7.4).
 - REQ-SEC-7: No remote code, no `eval`, no inline script. No telemetry.
 - REQ-SEC-8: Logging MUST NOT include keys, code, diffs, or prompts. Debug
@@ -373,8 +383,8 @@ options page uses these rules; free-form input is never accepted without them
 
 | Limit | Default | Behavior when exceeded |
 | --- | --- | --- |
-| Diff size | 5 MB | Notice "Diff too large; showing first N files"; remaining files listed as skipped |
-| Files analyzed | 300 | Same, GitHub itself caps near this |
+| Diff size | 5 MB | Reading stops at the limit. The file cut off is listed as skipped, later files are unknown, and the notice reads "Diff too large; showing the first N files." |
+| Files analyzed | 300 | Later files are listed as skipped with the reason "Beyond the 300 file limit", and the notice reads "N files were skipped (see the list below)." |
 | Sections per run (`maxSectionsPerRun`) | 200 | Remaining sections get "Not explained (run limit)" and a "Explain more" button |
 | Input tokens per request | 24,000 (estimate = chars / 4) | Batch split; one oversized section is split by hunk, then truncated with a marker |
 | Concurrency | 3 | Queue |
@@ -400,7 +410,7 @@ The manifest is the permission contract. A spec test (section 11.3) compares
     "128": "icons/icon-128.png"
   },
   "permissions": ["storage"],
-  "host_permissions": ["https://github.com/*"],
+  "host_permissions": ["https://github.com/*", "https://patch-diff.githubusercontent.com/*"],
   "optional_host_permissions": [
     "https://*/*",
     "http://localhost/*",
@@ -433,9 +443,18 @@ requested. Clicking the toolbar icon opens the options page.
 
 ### 3.5 Internal messages
 
-Content script to service worker over `chrome.runtime.connect({name: "llm"})`
-(a long-lived port, which also keeps the worker alive, D-5). All messages are
-JSON and validated with zod on receipt.
+Two channels run from the content script to the service worker. AI traffic uses
+`chrome.runtime.connect({name: "llm"})`, a long-lived port that also keeps the
+worker alive (D-5). The diff fetch is one request and response over
+`chrome.runtime.sendMessage` with the message below. All messages are JSON and
+validated on receipt (zod from M3).
+
+| Type | Direction | Payload | Response |
+| --- | --- | --- | --- |
+| `diff` | content to worker | `{owner, repo, number}` | `{ok: true, text, truncated}` or `{ok: false, error: {code, message}}` |
+
+Diff error codes: `github_access`, `github_network`, `github_server`,
+`extension_reloaded` (no handler answered, as after an extension reload).
 
 | Type | Direction | Payload | Response |
 | --- | --- | --- | --- |
@@ -499,20 +518,24 @@ type Category = "formatting" | "comment" | "import-reorder" | "move" | "rename";
 
 interface FileDiff {
   oldPath: string | null; newPath: string | null;
-  status: "added" | "deleted" | "modified" | "renamed" | "binary" | "mode";
+  status: "added" | "deleted" | "modified" | "renamed" | "binary" | "mode" | "submodule";
   similarity?: number; hunks: Hunk[];
 }
 interface Hunk { oldStart: number; newStart: number; lines: DiffLine[]; }
 interface DiffLine { kind: "ctx" | "add" | "del"; text: string; oldNo?: number; newNo?: number; }
 interface Block {
-  fileIndex: number; hunkIndex: number; start: number; end: number;  // line indices
+  fileIndex: number; hunkIndex: number; start: number; end: number;  // indices into the hunk's lines; end is exclusive
   removed: string[]; added: string[];
   verdict: { material: true } | { material: false; category: Category };
 }
 interface Section {
-  id: string;            // sha256(file path + first block start + normalized text), hex, first 16 chars
-  filePath: string; language: string;
-  newRange: [number, number]; lines: DiffLine[]; blocks: Block[];
+  key: string;           // positional: `${fileIndex}:${hunkIndex}:${firstBlockStart}`, used by the UI
+  // The content-hash `id` (sha256 of path, first block start, and normalized text,
+  // first 16 hex chars) is assigned by ai/orchestrator in M4, not by core.
+  fileIndex: number; hunkIndex: number; filePath: string;
+  // `language` is added by M2 with the lexer.
+  range: { side: "new" | "old"; start: number; end: number };  // old side only when the section has no new lines
+  lines: DiffLine[]; blocks: Block[];
 }
 ```
 
@@ -539,7 +562,10 @@ Showing {m} of {t} changed blocks in {f} files. Hidden: {a} formatting, {b} comm
 ```
 
 When nothing is hidden: `Showing {m} of {t} changed blocks in {f} files.`
-Singular files: `1 file`. Pluralization of "block" follows the same rule.
+`t` counts all change blocks, `m` the visible (material) ones, and `f` the files
+that contain at least one change block. Singular files: `1 file`. Pluralization
+of "block" follows the same rule. A diff with no change blocks reads
+`No changed blocks to show.`
 
 ### 4.5 Cache
 
@@ -702,7 +728,7 @@ diff --git a/src/pricing.ts b/src/pricing.ts
 index 1111111..2222222 100644
 --- a/src/pricing.ts
 +++ b/src/pricing.ts
-@@ -1,6 +1,8 @@
+@@ -1,7 +1,10 @@
 -import { round } from './math'
 -import { Tax } from './tax'
 +import { Tax } from './tax';
@@ -750,7 +776,8 @@ This example is an executable test fixture (section 11.3).
 | `background/service-worker` | Service worker | Port handling, consent and permission enforcement, key access, provider adapters, HTTP, error mapping |
 | `background/adapters/*` | Service worker | `anthropic` and `openai-compatible` request and response mapping |
 | `content/page` | Content script | Route detection, button mount, Turbo event handling |
-| `content/diff-fetch` | Content script | `.diff` fetch and error mapping |
+| `background/diff-fetch` | Service worker | `.diff` fetch from validated route, redirect handling, size cap, error mapping |
+| `content/diff-client` | Content script | Sends the `diff` message and returns text or a typed error |
 | `ui/*` | Content script | Shadow DOM host, dialog, diff renderer, consent prompt, live region |
 | `options/*` | Options page | Settings UI, provider CRUD, permission requests, test connection, cache clearing |
 | `shared/*` | All | Settings schema and defaults, storage helpers, message types, constants |
@@ -788,7 +815,9 @@ src/core/lexer.ts         Tokenizer with incomplete detection
 src/core/normalize.ts     Level 1 and 2 normalization
 src/core/classify.ts      Block classification and precedence
 src/core/moves.ts         Cross-block move detection
-src/core/sections.ts      Section grouping and context
+src/core/blocks.ts        Change blocks, section grouping and context
+src/core/analyze.ts       Parsed diff to sections, listings, and counts
+src/core/summary.ts       Summary line formatting
 src/core/redact.ts        Secret redaction
 src/core/hash.ts          SHA-256 helpers (WebCrypto)
 src/ai/orchestrator.ts    Batching, concurrency, cache, cancel
@@ -801,7 +830,8 @@ src/background/adapters/openai-compatible.ts
 src/background/errors.ts  Error mapping to codes and messages
 src/content/index.ts      Entry point
 src/content/page.ts       Route and button handling
-src/content/diff-fetch.ts .diff fetch
+src/background/diff-fetch.ts  .diff fetch, size cap, error mapping
+src/content/diff-client.ts  diff message client
 src/ui/dialog.ts          Dialog host and layout
 src/ui/render-diff.ts     Mini-diff renderer
 src/ui/consent.ts         Consent prompt and payload preview
@@ -811,6 +841,14 @@ src/options/options.ts    Settings logic
 src/shared/settings.ts    Schema, defaults, validation
 src/shared/storage.ts     Storage and secrets access
 src/shared/messages.ts    Message types
+src/shared/route.ts       Pull request route parsing, .diff URL, route validation
+src/shared/errors.ts      Diff error codes and user-visible messages
+src/background/handle-message.ts  Validates sender and message, answers `diff`
+src/content/load.ts       Fetch, parse, analyze, and build GitHub links for the dialog
+src/ui/dom.ts             Text-only element builder
+src/env.d.ts              Build-time constant and CSS import types
+playwright.config.ts      Playwright configuration
+tests/e2e/fake-github.ts  Local HTTPS stand-in for GitHub and its diff host
 tests/unit/**             Vitest unit tests
 tests/fixtures/**         Diff fixtures, golden outputs
 tests/e2e/**              Playwright tests
@@ -857,7 +895,8 @@ AI-generated so reviewers know to verify.
 
 ### 7.4 Permissions
 
-Required: `storage`, host `https://github.com/*`. Optional hosts are requested
+Required: `storage`, hosts `https://github.com/*` and
+`https://patch-diff.githubusercontent.com/*` (the diff redirect target). Optional hosts are requested
 only when saving a provider, one origin at a time (`chrome.permissions.request`
 with the provider's origin), and can be revoked on the options page. The CSP
 `connect-src` allows `https:` and localhost as a ceiling; the real boundary is
@@ -872,6 +911,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | --- | --- | --- |
 | `.diff` 401, 403, 404, login redirect | `github_access` | "Could not load this pull request's diff. Sign in to GitHub and check you have access, then try again." |
 | `.diff` network failure | `github_network` | "Could not reach GitHub. Check your connection and try again." |
+| `.diff` other HTTP error (429, 5xx) | `github_server` | "GitHub returned an error (status {status}). Try again later." |
 | Parse failure | `parse` | "The diff could not be read. Showing no focused diff." (file listed raw) |
 | No provider configured | `no_provider` | "No AI provider is configured. Open settings to add one." Focused diff still shown |
 | Origin not granted | `no_permission` | "Permission needed for {host}. Open settings and re-save the provider." |
@@ -883,6 +923,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | Invalid model output after repair | `bad_output` | "Explanation unavailable." |
 | 5xx | `server` | "{providerName} returned a server error." |
 | User cancel | `cancelled` | none |
+| No reply from the service worker (extension reloaded) | `extension_reloaded` | "The extension was reloaded. Refresh this page and try again." |
 
 Logging uses a `log(level, code, context)` helper that accepts only a fixed
 allow-list of context keys (code, provider id, status, durationMs); anything
@@ -901,7 +942,7 @@ credentials, code, or prompts (REQ-SEC-8). There are no exit codes.
   with a committed `package-lock.json`, and `npm audit --omit=dev` runs in CI
   (`dependencies.md`). Node is `>=24` (`engines`), CI uses `.nvmrc` (24, LTS).
 
-Pinned at M0 (2026-12-17):
+Pinned at M0 and M1 (2026-12-17):
 
 | Package | Version | Scope | Reason |
 | --- | --- | --- | --- |
@@ -914,11 +955,12 @@ Pinned at M0 (2026-12-17):
 | `prettier` | 3.10.3 | dev | Formatter |
 | `markdownlint-cli2` | 0.24.2 | dev | Markdown lint (`markdown.md`) |
 | `@types/chrome`, `@types/node` | 0.3.10, 26.6.12 | dev | Extension API and test-time Node types |
+| `@playwright/test` | 1.66.0 | dev | End-to-end tests with the built extension loaded (M1) |
+| `@axe-core/playwright` | 4.14.1 | dev | Automated accessibility checks in those tests (M1) |
 
-Added when first used, with exact pins recorded here in the same change:
-`zod` (runtime, M3: validation of settings, messages, and model output per
-`typescript.md`), `@playwright/test` and `@axe-core/playwright` (dev, M1:
-end-to-end and accessibility checks with the built extension loaded).
+Added when first used, with exact pins recorded here in the same change: `zod`
+(runtime, M3: validation of settings, messages, and model output per
+`typescript.md`).
 
 There is no UI framework and no diff library: the parser and lexer are small,
 pure, and fully tested here, and the runtime bundle stays dependency-light
@@ -936,7 +978,8 @@ pure, and fully tested here, and the runtime bundle stays dependency-light
 | `npm run lint` | `eslint . --max-warnings 0` |
 | `npm run format:check` | `prettier --check .` |
 | `npm test` | Vitest unit tests |
-| `npm run test:e2e` | Playwright with `dist/` loaded (added in M1) |
+| `npm run build:e2e` | Typecheck, then build `dist-e2e/`, identical except shadow roots are open so tests can query them |
+| `npm run test:e2e` | `build:e2e`, then Playwright with `dist-e2e/` loaded |
 | `npm run lint:md` | `markdownlint-cli2` over all Markdown except `node_modules` and `.git` |
 | `npm run icons` | Render `assets/icon.svg` to `src/icons/icon-{16,32,48,128}.png` (needs `rsvg-convert`) |
 | `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
@@ -1006,6 +1049,20 @@ escape; a comment whose only change is inside a block that also contains code; a
 reorder of `import` lines that adds a side-effect import; a deleted and a
 re-added function that differ by one token.
 
+### 11.1.1 End-to-end environment
+
+Playwright launches Chromium with the extension from `dist-e2e/` and these
+flags: `--host-resolver-rules` mapping `github.com` and
+`patch-diff.githubusercontent.com` to a local HTTPS server,
+`--ignore-certificate-errors` for its self-signed certificate (generated with
+`openssl`), and `--no-proxy-server`, because a system or corporate proxy would
+bypass the host mapping and send the browser to the real site. The server
+reproduces the production redirect from `.diff` to the second host, sends no
+CORS headers there, and treats a missing `user_session=1` cookie as signed out.
+The test cookie is `SameSite=Lax`, so a passing run also shows that the service
+worker's request carries such cookies. This is evidence from a local stand-in,
+not from GitHub itself (HANDOFF H-9).
+
 ### 11.2 Realistic data
 
 Run the focused diff over saved `.diff` files from a small set of real public
@@ -1031,11 +1088,15 @@ an owner and removal plan.
 ## 12. Decisions
 
 **D-1: Fetch the PR `.diff` with the user's session.** Context: need the full
-diff reliably. Choice: same-origin GET of `<pr>.diff` from the content script.
+diff reliably. Choice: GET of `<pr>.diff` from the service worker, which follows GitHub's redirect to `patch-diff.githubusercontent.com`.
 Rationale: no token to store, works for private repos the user can open, full
 git-format with rename metadata, no dependence on lazy-loaded DOM. Rejected: DOM
 scraping (brittle, partial for large diffs); REST files API (needs a PAT for
-private repos, `patch` truncated for large files). Consequences: very large PRs
+private repos, `patch` truncated for large files); fetching from the content
+script (the redirect target sends no CORS headers, so the response is unreadable
+there). Consequences: one more required host permission; whether the user's
+session cookies reach github.com from the worker must be confirmed on a private
+repository (HANDOFF H-9); very large PRs
 may hit GitHub's own diff limits (REQ-DIFF-5); a PAT-based API fallback is a
 possible later addition.
 
@@ -1061,8 +1122,8 @@ Rejected: one adapter per vendor; Bedrock or Vertex adapters (request signing
 needs credentials that do not belong in a browser; reachable through a gateway).
 Consequences: adding a vendor with a different wire format means a new adapter.
 
-**D-5: The service worker is the only network and key boundary, over a
-long-lived port.** Rationale: keeps keys out of content scripts; a port with
+**D-5: The service worker is the only network and key boundary (GitHub diff
+fetch and provider calls), over a long-lived port for AI traffic.** Rationale: keeps keys out of content scripts; a port with
 20 s pings keeps the worker alive through slow responses (workers are suspended
 when idle). The orchestration lives in the content script so the worker stays a
 thin proxy. Rejected: calling providers from the content script (exposes keys,

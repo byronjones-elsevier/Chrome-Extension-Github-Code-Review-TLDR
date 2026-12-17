@@ -1,0 +1,44 @@
+diff --git a/src/pricing.ts b/src/pricing.ts
+index 1111111..2222222 100644
+--- a/src/pricing.ts
++++ b/src/pricing.ts
+@@ -1,7 +1,10 @@
+-import { round } from './math'
+-import { Tax } from './tax'
++import { Tax } from './tax';
++import { round } from './math';
+ 
+-export function total(items: Item[], tax: Tax) {
+-  const sub = items.reduce((a, i) => a + i.price * i.qty, 0)
+-  return round(sub + tax.apply(sub))
++export function total(items: Item[], tax: Tax): number {
++  const sub = items.reduce(
++    (a, i) => a + i.price * i.qty,
++    0,
++  );
++  return round(sub + tax.apply(sub) + SHIPPING);
+ }
+diff --git a/docs/old-name.md b/docs/new-name.md
+similarity index 100%
+rename from docs/old-name.md
+rename to docs/new-name.md
+diff --git a/logo.png b/logo.png
+index 3333333..4444444 100644
+Binary files a/logo.png and b/logo.png differ
+diff --git a/README.md b/README.md
+index 5555555..6666666 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,3 @@
+ # Title
+-Old line
++New line
+ Tail
+@@ -20,5 +20,5 @@ section
+ a
+ b
+ c
+-old tail
++new tail
+ d
+\ No newline at end of file

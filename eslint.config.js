@@ -4,7 +4,17 @@ import tseslint from "typescript-eslint";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig(
-  { ignores: ["dist/", "coverage/", "node_modules/", "agents/"] },
+  {
+    ignores: [
+      "dist/",
+      "dist-e2e/",
+      "coverage/",
+      "test-results/",
+      "playwright-report/",
+      "node_modules/",
+      "agents/",
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

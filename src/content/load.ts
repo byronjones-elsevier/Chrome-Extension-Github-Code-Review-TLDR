@@ -1,0 +1,39 @@
+import { analyze } from "../core/analyze";
+import { parseDiff } from "../core/diff-parse";
+import { sha256Hex } from "../core/hash";
+import { diffError } from "../shared/errors";
+import { DEFAULT_CONTEXT_LINES, MAX_FILES } from "../shared/constants";
+import type { PullRoute } from "../shared/route";
+import type { LoadResult } from "../ui/dialog";
+import { requestDiff } from "./diff-client";
+
+/** Fetches, parses, and analyzes the pull request diff for the dialog. */
+export async function loadFocusedDiff(route: PullRoute, signal: AbortSignal): Promise<LoadResult> {
+  const response = await requestDiff(route);
+  if (signal.aborted || !response.ok) {
+    return response.ok ? { ok: false, error: diffError("github_network") } : response;
+  }
+  try {
+    const parsed = parseDiff(response.text, { truncated: response.truncated, maxFiles: MAX_FILES });
+    if (response.text.trim() !== "" && parsed.files.length === 0 && parsed.skipped.length === 0) {
+      return { ok: false, error: diffError("parse") };
+    }
+    const analysis = await analyze(parsed, DEFAULT_CONTEXT_LINES);
+    const base = `https://github.com/${route.owner}/${route.repo}/pull/${route.number}/files`;
+    const links = new Map<string, string>();
+    for (const section of analysis.sections) {
+      const side = section.range.side === "new" ? "R" : "L";
+      const hash = await sha256Hex(section.filePath);
+      links.set(section.key, `${base}#diff-${hash}${side}${section.range.start}`);
+    }
+    const result: LoadResult = { ok: true, analysis, links };
+    if (response.truncated) {
+      result.notice = `Diff too large; showing the first ${parsed.files.length} files.`;
+    } else if (parsed.skipped.length > 0) {
+      result.notice = `${parsed.skipped.length} files were skipped (see the list below).`;
+    }
+    return result;
+  } catch {
+    return { ok: false, error: diffError("parse") };
+  }
+}

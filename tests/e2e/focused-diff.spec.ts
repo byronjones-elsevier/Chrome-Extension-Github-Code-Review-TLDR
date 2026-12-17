@@ -1,0 +1,174 @@
+import AxeBuilder from "@axe-core/playwright";
+import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startFakeGitHub, type FakeGitHub } from "./fake-github";
+
+const extension = path.resolve("dist-e2e");
+const FILES_URL = "https://github.com/octo/repo/pull/8/files";
+
+let fake: FakeGitHub;
+let context: BrowserContext;
+
+async function signIn(): Promise<void> {
+  // Lax, like GitHub's own session cookie, so this also shows whether the
+  // service worker's request carries such cookies (ENGINEERING.md D-1).
+  await context.addCookies([
+    {
+      name: "user_session",
+      value: "1",
+      domain: "github.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+}
+
+test.beforeAll(async () => {
+  fake = await startFakeGitHub();
+  context = await chromium.launchPersistentContext(
+    mkdtempSync(path.join(tmpdir(), "gfd-profile-")),
+    {
+      channel: "chromium",
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        `--host-resolver-rules=MAP github.com 127.0.0.1:${fake.port}, MAP patch-diff.githubusercontent.com 127.0.0.1:${fake.port}`,
+        "--ignore-certificate-errors",
+        // A system or corporate proxy would bypass the host mapping above.
+        "--no-proxy-server",
+      ],
+    },
+  );
+  if (context.serviceWorkers().length === 0) await context.waitForEvent("serviceworker");
+});
+
+test.afterAll(async () => {
+  await context.close();
+  await fake.close();
+});
+
+test.beforeEach(async () => {
+  await context.clearCookies();
+  await signIn();
+});
+
+async function open(page: Page, url = FILES_URL): Promise<void> {
+  await page.goto(url);
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+}
+
+test("shows the focused diff for a signed-in user (REQ-PAGE-4, REQ-DIFF-*)", async () => {
+  const page = await context.newPage();
+  await open(page);
+  const dialog = page.getByRole("dialog", { name: "GitHub Focused Diff" });
+  await expect(dialog.locator(".summary")).toHaveText("Showing 4 of 4 changed blocks in 2 files.");
+  await expect(dialog.locator("details.section")).toHaveCount(3);
+  await expect(dialog.locator(".listings")).toContainText(
+    "Renamed: docs/old-name.md -> docs/new-name.md",
+  );
+  await expect(dialog.locator(".listings")).toContainText("logo.png: Binary file");
+  const added = dialog.locator("tr.add").filter({ hasText: "SHIPPING" });
+  await expect(added).toHaveCount(1);
+  await expect(added.locator(".sr-only")).toHaveText("Added: ");
+  const link = dialog.locator("a.ghlink").first();
+  await expect(link).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/octo\/repo\/pull\/8\/files#diff-[0-9a-f]{64}R1$/,
+  );
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+});
+
+test("tells a signed-out user how to fix it and allows retry (REQ-PAGE-5)", async () => {
+  await context.clearCookies();
+  const page = await context.newPage();
+  await open(page);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not load this pull request's diff. Sign in to GitHub and check you have access, then try again.",
+  );
+  await signIn();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".summary")).toBeVisible();
+});
+
+test("is keyboard operable and returns focus (REQ-A11Y-1)", async () => {
+  const page = await context.newPage();
+  await page.goto(FILES_URL);
+  const button = page.getByRole("button", { name: /TL;DR/ });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.locator(".summary")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test("expand all and collapse all control every section", async () => {
+  const page = await context.newPage();
+  await open(page);
+  const sections = page.locator("details.section");
+  await page.getByRole("button", { name: "Collapse all" }).click();
+  await expect(page.locator("details.section[open]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await expect(page.locator("details.section[open]")).toHaveCount(await sections.count());
+});
+
+test("has no accessibility violations in the dialog (REQ-A11Y-*)", async () => {
+  const page = await context.newPage();
+  await open(page);
+  await expect(page.locator(".summary")).toBeVisible();
+  const results = await new AxeBuilder({ page }).include("#gfd-host").analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("keeps exactly one button across Turbo navigation (REQ-PAGE-3, REQ-PAGE-6)", async () => {
+  const page = await context.newPage();
+  await page.goto(FILES_URL);
+  const host = page.locator("#gfd-host");
+  await expect(host).toHaveCount(1);
+  const navigate = (url: string): Promise<void> =>
+    page.evaluate((target) => {
+      history.pushState({}, "", target);
+      document.dispatchEvent(new Event("turbo:load"));
+    }, url);
+  await navigate("/octo/repo/pull/8/commits/abc1234");
+  await expect(host).toHaveCount(0);
+  await navigate("/octo/repo/pull/8");
+  await expect(host).toHaveCount(1);
+  await navigate("/octo/repo/pull/9/files");
+  await expect(host).toHaveCount(1);
+  await navigate("/octo/repo/pull/9/files");
+  await expect(host).toHaveCount(1);
+});
+
+test("falls back to a fixed button when no anchor exists (REQ-PAGE-2)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/9");
+  await expect(page.locator("#gfd-host.fixed")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
+});
+
+test("does not act on commit views the manifest also matches (REQ-PAGE-1)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/commits/abc1234");
+  await expect(page.locator("#gfd-host")).toHaveCount(0);
+});
+
+test("a page-context fetch of the diff fails, which is why the worker fetches it (REQ-PAGE-4)", async () => {
+  // The redirect target sends no CORS headers, so a content script (bound by
+  // the same rules as the page) could not read it.
+  const page = await context.newPage();
+  await page.goto(FILES_URL);
+  const outcome = await page.evaluate(async () => {
+    try {
+      await fetch("/octo/repo/pull/8.diff", { credentials: "include" });
+      return "readable";
+    } catch {
+      return "blocked";
+    }
+  });
+  expect(outcome).toBe("blocked");
+});

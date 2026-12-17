@@ -1,0 +1,95 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createServer, type Server } from "node:https";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const DIFF_HOST = "patch-diff.githubusercontent.com";
+
+function page(title: string, withAnchor: boolean): string {
+  return `<!doctype html>
+<html lang="en" data-color-mode="light">
+  <head><meta charset="utf-8"><title>${title}</title></head>
+  <body>
+    <main>
+      <h1><span class="js-issue-title">${title}</span></h1>
+      ${withAnchor ? '<div class="pr-review-tools"></div>' : ""}
+    </main>
+  </body>
+</html>`;
+}
+
+export interface FakeGitHub {
+  port: number;
+  close: () => Promise<void>;
+}
+
+/**
+ * Serves a stand-in for github.com and patch-diff.githubusercontent.com over
+ * HTTPS. It reproduces the real redirect from `.diff` to the second host, which
+ * sends no CORS headers, and requires a `user_session` cookie like a private repo.
+ */
+export async function startFakeGitHub(): Promise<FakeGitHub> {
+  const dir = mkdtempSync(path.join(tmpdir(), "gfd-e2e-"));
+  const key = path.join(dir, "key.pem");
+  const cert = path.join(dir, "cert.pem");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=github.com",
+      "-addext",
+      `subjectAltName=DNS:github.com,DNS:${DIFF_HOST}`,
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { stdio: "ignore" },
+  );
+  const diff = readFileSync("tests/fixtures/mixed.diff", "utf8");
+
+  const server: Server = createServer(
+    { key: readFileSync(key), cert: readFileSync(cert) },
+    (request, response) => {
+      const host = request.headers.host?.split(":")[0] ?? "";
+      const url = new URL(request.url ?? "/", "https://github.com");
+      const html = (body: string): void => {
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.end(body);
+      };
+      if (host === DIFF_HOST) {
+        response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+        response.end(diff);
+        return;
+      }
+      if (url.pathname === "/login") return html(page("Sign in", false));
+      if (url.pathname.endsWith(".diff")) {
+        if (!(request.headers.cookie ?? "").includes("user_session=1")) {
+          response.writeHead(302, { location: "/login" });
+          response.end();
+          return;
+        }
+        response.writeHead(302, { location: `https://${DIFF_HOST}/raw${url.pathname}` });
+        response.end();
+        return;
+      }
+      if (url.pathname === "/octo/repo/pull/9") return html(page("No anchor here", false));
+      return html(page("Fix pricing", true));
+    },
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    port,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}

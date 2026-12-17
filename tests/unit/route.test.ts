@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffUrl, parsePullRoute } from "../../src/content/route";
+import { diffUrl, parsePullRoute } from "../../src/shared/route";
 
 describe("parsePullRoute", () => {
   it("recognizes the conversation view", () => {
