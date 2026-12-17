@@ -231,3 +231,42 @@ describe("review fixes", () => {
     expect(session).toEqual({ ok: true });
   });
 });
+
+describe("consent messages", () => {
+  it("reports, sets, ends, lists, and removes consent", async () => {
+    const d = await deps();
+    const settings = (await import("../../src/shared/storage")).loadSettings;
+    const loaded = (await settings(d.areas)).settings;
+    loaded.privacy.consentMode = "ask";
+    await (await import("../../src/shared/storage")).saveSettings(d.areas, loaded);
+    const ask = { type: "consentStatus", repo: "o/r" };
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "ask" });
+    await handleAdminMessage({ type: "setConsent", repo: "o/r", decision: "once" }, page, d);
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "granted" });
+    await handleAdminMessage({ type: "endConsent", repo: "o/r" }, page, d);
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "ask" });
+    await handleAdminMessage({ type: "setConsent", repo: "o/r", decision: "always" }, page, d);
+    expect(await handleAdminMessage({ type: "listConsent" }, options, d)).toEqual({
+      ok: true,
+      repos: { "o/r": "allow" },
+    });
+    await handleAdminMessage({ type: "removeConsent", repo: "o/r" }, options, d);
+    expect(await handleAdminMessage(ask, page, d)).toEqual({ ok: true, state: "ask" });
+  });
+
+  it("lets only the options page list or remove consent, and rejects bad repository names", async () => {
+    const d = await deps();
+    expect(handleAdminMessage({ type: "listConsent" }, page, d)).toBeNull();
+    expect(handleAdminMessage({ type: "removeConsent", repo: "o/r" }, page, d)).toBeNull();
+    expect(
+      handleAdminMessage({ type: "setConsent", repo: "x y", decision: "once" }, page, d),
+    ).toBeNull();
+    expect(
+      handleAdminMessage(
+        { type: "consentStatus", repo: "o/r" },
+        { id: "abc", url: "https://evil.example/" },
+        d,
+      ),
+    ).toBeNull();
+  });
+});

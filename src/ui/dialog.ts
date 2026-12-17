@@ -1,4 +1,9 @@
-import type { ExplainController, RedactedLines, SectionState } from "../ai/orchestrator";
+import type {
+  ExplainController,
+  ExplainPlan,
+  RedactedLines,
+  SectionState,
+} from "../ai/orchestrator";
 import type { Analysis } from "../core/analyze";
 import type { Section } from "../core/blocks";
 import type { Move, MoveLocation } from "../core/moves";
@@ -20,6 +25,9 @@ export interface LoadSuccess {
 }
 
 export type LoadResult = LoadSuccess | { ok: false; error: DiffError };
+
+/** Characters of the payload shown in the consent preview. */
+const PREVIEW_CHARS = 30_000;
 
 export interface ProviderChoice {
   active: { id: string; name: string; model: string } | null;
@@ -182,6 +190,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   closeButton.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     controller?.abort();
+    explainCtl?.endOnce();
     stopExplaining();
   });
 
@@ -213,7 +222,12 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     const keysOf = new Map<HTMLDetailsElement, string[]>();
     const explainLine = h("p", { class: "explain-line" });
     const explainControls = h("div", { class: "toolbar" });
-    const explainBar = h("div", { class: "explainbar" }, [explainLine, explainControls]);
+    const explainExtra = h("div", { class: "explain-extra" });
+    const explainBar = h("div", { class: "explainbar" }, [
+      explainLine,
+      explainControls,
+      explainExtra,
+    ]);
 
     const expand = h("button", { class: "btn", text: "Expand all", attrs: { type: "button" } });
     const collapse = h("button", { class: "btn", text: "Collapse all", attrs: { type: "button" } });
@@ -326,7 +340,54 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     const setBar = (text: string, controls: HTMLElement[] = []): void => {
       explainLine.textContent = text;
       explainControls.replaceChildren(...controls);
+      explainExtra.replaceChildren();
+      explainBar.removeAttribute("role");
+      explainBar.removeAttribute("aria-label");
     };
+
+    /** The consent prompt of section 7.2: Send once, Always for this repo, or Cancel. */
+    function askConsent(
+      ctl: ExplainController,
+      plan: ExplainPlan,
+      estimate: string,
+      signal: AbortSignal,
+    ): Promise<"once" | "always" | null> {
+      const question = `Send code from ${ctl.repo} to ${ctl.providerName} (${ctl.host})? Secrets are redacted automatically, but redaction is not guaranteed.`;
+      return new Promise((resolve) => {
+        const finish = (answer: "once" | "always" | null): void => resolve(answer);
+        const once = button("Send once", () => finish("once"));
+        const requests = ctl.preview(plan);
+        const full = [
+          `System prompt:\n${requests[0]?.system ?? ""}`,
+          ...requests.map((r, i) => `Request ${i + 1} of ${requests.length}:\n${r.user}`),
+        ].join("\n\n---\n\n");
+        const shown =
+          full.length > PREVIEW_CHARS
+            ? `${full.slice(0, PREVIEW_CHARS)}\n\n[... ${full.length - PREVIEW_CHARS} more characters not shown ...]`
+            : full;
+        setBar(question, [
+          once,
+          button("Always for this repo", () => finish("always")),
+          button("Cancel", () => finish(null)),
+        ]);
+        explainBar.setAttribute("role", "group");
+        explainBar.setAttribute("aria-label", "Permission to send code");
+        explainExtra.replaceChildren(
+          h("p", { class: "explain-line", text: estimate }),
+          h("details", { class: "preview" }, [
+            h("summary", { text: "Preview payload" }),
+            h("pre", {
+              class: "payload",
+              text: shown,
+              attrs: { tabindex: "0", "aria-label": "Payload that would be sent" },
+            }),
+          ]),
+        );
+        status.textContent = `${question} ${estimate}`;
+        once.focus();
+        signal.addEventListener("abort", () => finish(null), { once: true });
+      });
+    }
 
     /**
      * Plans and runs explanations for some sections. Every run resolves the
@@ -358,6 +419,19 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       }
       explainCtl = ctl;
       const label = ctl.label;
+      const consent = await ctl.consent();
+      if (stale()) return;
+      if (consent === null || consent.state === "denied") {
+        const text =
+          consent === null
+            ? "Could not check whether this repository may be sent to the provider. Nothing was sent."
+            : consent.reason === "settings"
+              ? "AI explanations are disabled in settings."
+              : "AI explanations are disabled for this repository.";
+        setBar(text);
+        status.textContent = text;
+        return;
+      }
       const plan = await ctl.plan(sections, result.redacted);
       if (stale()) return;
       for (const [key, state] of plan.states) {
@@ -366,7 +440,27 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       const { tokens, requests, sections: count } = plan.estimate;
       if (count > 0) {
         const estimate = `About ${tokens.toLocaleString("en-US")} estimated input tokens in ${requests} ${requests === 1 ? "request" : "requests"} to ${label} for ${count} ${count === 1 ? "section" : "sections"}.`;
-        if (tokens > ctl.confirmAboveTokens) {
+        let confirmed = false;
+        if (consent.state === "ask") {
+          const answer = await askConsent(ctl, plan, estimate, abort.signal);
+          if (stale()) return;
+          const saved = answer === null ? false : await ctl.grant(answer);
+          if (answer === null || !saved) {
+            for (const [key, state] of plan.states) {
+              if (state.kind === "pending") paintKey(key, undefined);
+            }
+            const text =
+              answer === null
+                ? "Explanations were not sent."
+                : "Could not save your choice. Nothing was sent.";
+            setBar(text, actions());
+            status.textContent = text;
+            return;
+          }
+          // Agreeing to the prompt, which shows the estimate, is the explicit confirmation.
+          confirmed = true;
+        }
+        if (tokens > ctl.confirmAboveTokens && !confirmed) {
           status.textContent = `${estimate} Confirm to send.`;
           const send = button("Send", () => resolveConfirm(true));
           let resolveConfirm: (value: boolean) => void = () => {};
@@ -453,10 +547,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         return [
           h("p", {
             class: "explain-state",
-            text:
-              state.reason === "excluded"
-                ? "Not sent to the AI provider (excluded file)."
-                : "Not explained (run limit).",
+            text: state.reason === "excluded" ? "Excluded from AI." : "Not explained (run limit).",
           }),
         ];
     }

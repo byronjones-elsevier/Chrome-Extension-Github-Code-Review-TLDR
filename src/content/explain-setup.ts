@@ -1,5 +1,6 @@
 import {
   planExplanations,
+  previewRequests,
   type ExplainController,
   runPlan,
   type ExplainConfig,
@@ -7,6 +8,7 @@ import {
 } from "../ai/orchestrator";
 import type { PullRoute } from "../shared/route";
 import { cacheClient } from "./cache-client";
+import { endConsent, requestConsent, sendConsent } from "./consent-client";
 import { createLlmClient } from "./llm-client";
 import { requestProviders } from "./providers-client";
 import { loadPageSettings } from "./settings-client";
@@ -41,6 +43,13 @@ export async function createExplainController(
   const deps: ExplainDeps = { explain: client.explain, cache: cacheClient };
   return {
     label: `${active.name} (${active.model})`,
+    providerName: active.name,
+    host: active.host,
+    repo: `${route.owner}/${route.repo}`,
+    preview: (plan) => previewRequests(plan, config),
+    consent: () => requestConsent(`${route.owner}/${route.repo}`),
+    grant: (decision) => sendConsent(`${route.owner}/${route.repo}`, decision),
+    endOnce: () => endConsent(`${route.owner}/${route.repo}`),
     confirmAboveTokens: settings.privacy.confirmAboveTokens,
     plan: (sections, redacted) => planExplanations(sections, config, deps, redacted),
     run: (plan, signal, events) => runPlan(plan, config, deps, events, signal),

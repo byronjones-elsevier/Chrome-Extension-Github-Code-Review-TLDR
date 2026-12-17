@@ -3,12 +3,22 @@ import {
   pageMessageSchema,
   type AckResponse,
   type CacheGetResponse,
+  type ConsentListResponse,
+  type ConsentStatusResponse,
   type KeyStatusResponse,
   type ProviderSummary,
   type ProvidersResponse,
   type SettingsResponse,
   type TestResponse,
 } from "../shared/messages";
+import {
+  consentFor,
+  endOnce,
+  grantOnce,
+  loadRepoConsent,
+  removeRepoConsent,
+  setRepoConsent,
+} from "../shared/consent";
 import { pageSettings } from "../shared/page-settings";
 import { originPattern, type Provider } from "../shared/settings";
 import {
@@ -41,6 +51,8 @@ export interface AdminDeps {
 }
 
 type Reply =
+  | ConsentListResponse
+  | ConsentStatusResponse
   | CacheGetResponse
   | SettingsResponse
   | ProvidersResponse
@@ -123,6 +135,32 @@ export function handleAdminMessage(
         settings: pageSettings(settings),
       }));
     }
+    if (page.data.type === "consentStatus") {
+      const repo = page.data.repo;
+      return loadSettings(deps.areas)
+        .then(({ settings }) => consentFor(deps.areas, settings.privacy.consentMode, repo))
+        .then(
+          (state) => ({ ok: true as const, ...state }),
+          () => failure("storage"),
+        );
+    }
+    if (page.data.type === "setConsent") {
+      const { repo, decision } = page.data;
+      const apply =
+        decision === "always"
+          ? setRepoConsent(deps.areas, repo, "allow")
+          : grantOnce(deps.areas, repo);
+      return apply.then(
+        () => ({ ok: true as const }),
+        () => failure("storage"),
+      );
+    }
+    if (page.data.type === "endConsent") {
+      return endOnce(deps.areas, page.data.repo).then(
+        () => ({ ok: true as const }),
+        () => failure("storage"),
+      );
+    }
     if (page.data.type === "cacheGet") {
       return deps.cache.get(page.data.keys).then(
         (entries) => ({ ok: true as const, entries }),
@@ -179,6 +217,16 @@ export function handleAdminMessage(
       return deleteKey(deps.areas, data.providerId).then(() => ({ ok: true as const }));
     case "testConnection":
       return testConnection(deps, data.providerId);
+    case "listConsent":
+      return loadRepoConsent(deps.areas).then(
+        (repos) => ({ ok: true as const, repos }),
+        () => failure("storage"),
+      );
+    case "removeConsent":
+      return removeRepoConsent(deps.areas, data.repo).then(
+        () => ({ ok: true as const }),
+        () => failure("storage"),
+      );
     case "clearCache":
       return deps.cache.clear().then(
         () => ({ ok: true as const }),

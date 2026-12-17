@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ConsentState } from "./consent";
 import type { PageSettings } from "./page-settings";
 import { isValidRouteParts } from "./route";
 import type { DiffError } from "./errors";
@@ -22,10 +23,19 @@ export function isDiffRequest(value: unknown): value is DiffRequest {
   );
 }
 
+const repoSchema = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+
 /** Messages from the content script (github.com), answered with no key material. */
 export const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings") }),
   z.object({ type: z.literal("providers") }),
+  z.object({ type: z.literal("consentStatus"), repo: repoSchema }),
+  z.object({
+    type: z.literal("setConsent"),
+    repo: repoSchema,
+    decision: z.enum(["once", "always"]),
+  }),
+  z.object({ type: z.literal("endConsent"), repo: repoSchema }),
   z.object({ type: z.literal("setActiveProvider"), providerId: z.string().min(1) }),
   z.object({
     type: z.literal("cacheGet"),
@@ -66,6 +76,8 @@ export const adminMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("deleteKey"), providerId: z.string().min(1) }),
   z.object({ type: z.literal("testConnection"), providerId: z.string().min(1) }),
   z.object({ type: z.literal("clearCache") }),
+  z.object({ type: z.literal("listConsent") }),
+  z.object({ type: z.literal("removeConsent"), repo: repoSchema }),
 ]);
 
 /** Messages on the long-lived `llm` port from the content script (section 3.5). */
@@ -106,6 +118,8 @@ export type CacheGetResponse = {
   ok: true;
   entries: Record<string, { summary: string; category: string }>;
 };
+export type ConsentStatusResponse = { ok: true } & ConsentState;
+export type ConsentListResponse = { ok: true; repos: Record<string, "allow" | "deny"> };
 export type KeyStatusResponse = { ok: true; status: Record<string, boolean> };
 export type AckResponse = { ok: true } | { ok: false; error: { code: string; message: string } };
 export type TestResponse =

@@ -1,6 +1,16 @@
 import { validateSettings, type Settings } from "../shared/settings";
 import { h } from "../ui/dom";
-import { checkField, fieldset, inputField, selectField, textareaField, type Field } from "./fields";
+import {
+  checkField,
+  errorSummary,
+  fieldset,
+  inputField,
+  selectField,
+  textareaField,
+  type Field,
+} from "./fields";
+
+const RANGE_MESSAGE = "Enter a value in the allowed range.";
 
 /** The non-provider settings sections, edited together and saved with one button. */
 export function buildSettingsForm(
@@ -115,7 +125,9 @@ export function buildSettingsForm(
     attrs: { type: "submit" },
   });
   save.id = "save-settings";
+  const summary = errorSummary();
   const form = h("form", { class: "settings-form", attrs: { novalidate: "" } }, [
+    summary.element,
     fieldset("Hide these kinds of change", [formatting.row, comment.row, imports.row, moves.row]),
     fieldset("Diff", [context.row]),
     fieldset("Privacy", [
@@ -175,18 +187,19 @@ export function buildSettingsForm(
     const checked = validateSettings(next);
     if (!checked.ok) {
       const invalid = checked.fields.filter((path) => path in controls);
-      for (const path of invalid) controls[path]?.setError("Enter a value in the allowed range.");
-      onError(
-        invalid.length > 0
-          ? `Fix ${invalid.length} ${invalid.length === 1 ? "field" : "fields"} before saving.`
-          : `Check these sections: ${checked.keys.join(", ")}.`,
-      );
-      invalid
-        .map((path) => controls[path])
-        .find((field) => field !== undefined)
-        ?.control.focus();
+      const shown: { field: Field<HTMLElement>; message: string }[] = [];
+      for (const path of invalid) {
+        const field = controls[path];
+        if (field === undefined) continue;
+        field.setError(RANGE_MESSAGE);
+        shown.push({ field, message: RANGE_MESSAGE });
+      }
+      summary.show(shown);
+      if (shown.length === 0) onError(`Check these sections: ${checked.keys.join(", ")}.`);
+      shown[0]?.field.control.focus();
       return;
     }
+    summary.show([]);
     onSave(checked.settings);
   });
   return form;

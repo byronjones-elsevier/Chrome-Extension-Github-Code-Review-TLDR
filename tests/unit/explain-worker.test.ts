@@ -3,6 +3,7 @@ import { createCache, type EntryStore } from "../../src/background/cache";
 import { attachLlmPort, runExplain, type PortLike } from "../../src/background/explain";
 import { retryAfterMs } from "../../src/background/llm";
 import { BACKOFF_MS, withRetry } from "../../src/background/retry";
+import { endOnce, grantOnce, setRepoConsent } from "../../src/shared/consent";
 import { defaultSettings, type Provider } from "../../src/shared/settings";
 import { saveSettings, storeKey, type AreaLike, type Areas } from "../../src/shared/storage";
 import type { LlmResult } from "../../src/background/llm";
@@ -71,6 +72,29 @@ describe("runExplain: the worker enforces consent (REQ-SEC-1)", () => {
       expect(fetchImpl).not.toHaveBeenCalled();
     },
   );
+
+  it("honors a repository decision and a one-time grant under 'ask' (section 7.2)", async () => {
+    const areas = await setup("ask");
+    const deps = {
+      extensionId: "abc",
+      areas,
+      hasPermission: () => Promise.resolve(true),
+      fetchImpl: vi.fn(() => Promise.resolve(toolReply.clone())),
+    };
+    const signal = new AbortController().signal;
+    expect(await runExplain(message, signal, deps)).toMatchObject({
+      error: { code: "no_consent" },
+    });
+    await grantOnce(areas, "o/r");
+    expect((await runExplain(message, signal, deps)).ok).toBe(true);
+    await endOnce(areas, "o/r");
+    expect(await runExplain(message, signal, deps)).toMatchObject({ ok: false });
+    await setRepoConsent(areas, "o/r", "allow");
+    expect((await runExplain(message, signal, deps)).ok).toBe(true);
+    expect(await runExplain({ ...message, repo: "o/other" }, signal, deps)).toMatchObject({
+      ok: false,
+    });
+  });
 
   it("calls the provider with the forced tool when allowed", async () => {
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {

@@ -1,4 +1,5 @@
 import type { Section } from "../core/blocks";
+import type { ConsentState } from "../shared/consent";
 import type { DiffLine } from "../core/diff-parse";
 import { isExcluded } from "../core/glob";
 import { sha256Hex } from "../core/hash";
@@ -246,6 +247,28 @@ export async function planExplanations(
   };
 }
 
+function userPrompt(items: Item[], title: string | undefined, repair: boolean): string {
+  const prompt: PromptItem[] = items.map((item) => ({
+    id: item.id,
+    path: item.path,
+    diff: item.diff,
+  }));
+  return buildUserPrompt(prompt, { title, repair });
+}
+
+/**
+ * The exact request texts a plan will send, for "Preview payload" (section 7.2).
+ * Already redacted and truncated, because the plan holds only what is sent.
+ */
+export function previewRequests(
+  plan: ExplainPlan,
+  config: ExplainConfig,
+): { system: string; user: string }[] {
+  const system = buildSystemPrompt(config);
+  const title = sentTitle(config);
+  return plan.batches.map((batch) => ({ system, user: userPrompt(batch.items, title, false) }));
+}
+
 /**
  * Runs a plan: bounded concurrency, one repair retry for missing, invalid, or
  * malformed output, results cached as they arrive, and no further requests
@@ -275,14 +298,8 @@ export async function runPlan(
   };
   events.onProgress(0, total);
 
-  const ask = (items: Item[], repair: boolean): Promise<ExplainReply> => {
-    const prompt: PromptItem[] = items.map((item) => ({
-      id: item.id,
-      path: item.path,
-      diff: item.diff,
-    }));
-    return deps.explain({ system, user: buildUserPrompt(prompt, { title, repair }) }, signal);
-  };
+  const ask = (items: Item[], repair: boolean): Promise<ExplainReply> =>
+    deps.explain({ system, user: userPrompt(items, title, repair) }, signal);
 
   const runBatch = async (batch: Batch): Promise<void> => {
     let remaining = batch.items;
@@ -333,7 +350,19 @@ export interface ExplainController {
   /** "Provider name (model)", shown beside every explanation (REQ-AI-4). */
   label: string;
   confirmAboveTokens: number;
+  providerName: string;
+  host: string;
+  /** `owner/repo` of the pull request. */
+  repo: string;
   plan(sections: Section[], redacted?: RedactedLines): Promise<ExplainPlan>;
+  /** The request texts the plan would send, for the consent preview. */
+  preview(plan: ExplainPlan): { system: string; user: string }[];
+  /** Whether sending code from this repository is allowed, must be asked, or is refused. */
+  consent(): Promise<ConsentState | null>;
+  /** Records the owner's answer to the prompt. Resolves false when it could not be saved. */
+  grant(decision: "once" | "always"): Promise<boolean>;
+  /** Ends a "Send once" grant when the dialog closes. */
+  endOnce(): void;
   run(plan: ExplainPlan, signal: AbortSignal, events: RunEvents): Promise<void>;
   close(): void;
 }

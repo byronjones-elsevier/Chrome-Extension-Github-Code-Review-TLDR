@@ -1,4 +1,9 @@
-import type { AckResponse, KeyStatusResponse, TestResponse } from "../shared/messages";
+import type {
+  AckResponse,
+  ConsentListResponse,
+  KeyStatusResponse,
+  TestResponse,
+} from "../shared/messages";
 import {
   exportSettings,
   originPattern,
@@ -21,6 +26,7 @@ if (versionElement !== null) versionElement.textContent = chrome.runtime.getMani
 let settings: Settings;
 let keys: Record<string, boolean> = {};
 let granted: Record<string, boolean> = {};
+let repos: Record<string, "allow" | "deny"> = {};
 let editing: { provider: Provider | null } | null = null;
 const testResults = new Map<string, { ok: boolean; text: string }>();
 
@@ -50,6 +56,7 @@ async function sendKeyMessage(message: unknown): Promise<boolean> {
 
 async function refreshState(): Promise<void> {
   keys = (await send<KeyStatusResponse>({ type: "keyStatus" }))?.status ?? {};
+  repos = (await send<ConsentListResponse>({ type: "listConsent" }))?.repos ?? {};
   granted = {};
   for (const provider of settings.providers) {
     granted[provider.id] = await chrome.permissions.contains({
@@ -304,6 +311,46 @@ async function reconcileKeys(before: Provider[], after: Provider[]): Promise<boo
   return true;
 }
 
+function consentSection(): HTMLElement {
+  const entries = Object.entries(repos);
+  const mode = settings.privacy.consentMode;
+  return h("section", { attrs: { "aria-labelledby": "consent-h" } }, [
+    h("h2", { id: "consent-h", text: "Repositories", attrs: { tabindex: "-1" } }),
+    h("p", {
+      text:
+        mode === "ask"
+          ? "Repositories you chose to always send to your provider. Others ask first."
+          : mode === "allow"
+            ? 'Privacy is set to "Always allow", so every repository is sent. These choices apply if you switch back to asking.'
+            : 'Privacy is set to "Never send code", so nothing is sent whatever is listed here.',
+    }),
+    entries.length === 0
+      ? h("p", { text: "No repository has been allowed yet." })
+      : h(
+          "ul",
+          { class: "providers" },
+          entries.map(([repo, decision], index) =>
+            h("li", { class: "provider" }, [
+              h("h3", { text: repo }),
+              h("p", { text: decision === "allow" ? "Always send" : "Never send" }),
+              button(
+                "Remove",
+                () => {
+                  void sendKeyMessage({ type: "removeConsent", repo }).then(async (ok) => {
+                    if (!ok) return;
+                    await render(index > 0 ? `consent-remove-${index - 1}` : "consent-h");
+                    announce(`Removed ${repo}. It will ask before sending again.`);
+                  });
+                },
+                `Remove ${repo}`,
+                `consent-remove-${index}`,
+              ),
+            ]),
+          ),
+        ),
+  ]);
+}
+
 function transferSection(): HTMLElement {
   const file = h("input", {
     attrs: { type: "file", accept: "application/json,.json", id: "import-file" },
@@ -386,6 +433,7 @@ async function render(focusId?: string): Promise<void> {
         (message) => announce(message),
       ),
     ]),
+    consentSection(),
     transferSection(),
   );
   const target = active === "" ? null : document.getElementById(active);

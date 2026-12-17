@@ -241,7 +241,8 @@ settings. Precedence when several match is given in section 5.4.
 ### 2.8 Security and privacy (REQ-SEC)
 
 - REQ-SEC-1 (consent): Code MUST NOT be sent to a provider until the user has
-  consented for that repository (section 7.2). Default mode is `ask`.
+  consented for that repository (section 7.2). Default mode is `ask`. The worker
+  enforces this, not the page.
 - REQ-SEC-2 (redaction): With `redactSecrets` on (default), secrets MUST be
   redacted from every payload before sending (section 5.5).
 - REQ-SEC-3 (excludes): Files matching `excludeGlobs` MUST never be sent. They
@@ -484,6 +485,11 @@ Diff error codes: `github_access`, `github_network`, `github_server`,
 | `cacheGet` | content to worker | `{keys: [sha256 hex]}` (at most 1,000) | `{ok: true, entries: {key: {summary, category}}}`; a failure is a miss |
 | `cachePut` | content to worker | `{entries: {key: {summary, category}}}` | `{ok: true}` |
 | `clearCache` | options to worker | none | `{ok: true}` |
+| `consentStatus` | content to worker | `{repo}` | `{ok: true, state: "granted"}`, `{ok: true, state: "ask"}`, or `{ok: true, state: "denied", reason: "settings" or "repository"}` |
+| `setConsent` | content to worker | `{repo, decision: "once" or "always"}` | `{ok: true}`; "once" lasts until `endConsent` or 15 minutes, in `storage.session`; "always" writes `repoConsent` |
+| `endConsent` | content to worker | `{repo}` | `{ok: true}`; sent when the dialog closes |
+| `listConsent` | options to worker | none | `{ok: true, repos: {"owner/repo": "allow" or "deny"}}` |
+| `removeConsent` | options to worker | `{repo}` | `{ok: true}` |
 | `ping` | content to worker | none, every 20 s while requests are in flight | `pong` |
 | `setActiveProvider` | content to worker | `{providerId}` | `{ok: true}` or `{ok: false, error}`; the provider must exist; applies to the next run (REQ-PROV-6) |
 | `providers` | content to worker | none | `{active: {id, name, model, host}, all: [{id, name, model, host}]}` (never keys) |
@@ -969,7 +975,10 @@ src/background/diff-fetch.ts  .diff fetch, size cap, error mapping
 src/content/diff-client.ts  diff message client
 src/ui/dialog.ts          Dialog host and layout
 src/ui/render-diff.ts     Mini-diff renderer
-src/ui/consent.ts         Consent prompt and payload preview
+src/shared/consent.ts     Repository consent, one-time grants, and the decision the worker enforces
+src/shared/log.ts         Allow-listed logging helper
+src/content/consent-client.ts  consentStatus, setConsent, endConsent messages
+src/ui/dialog.ts          (consent prompt and payload preview are part of the dialog)
 src/ui/styles.css         Dialog styles, inlined at build
 src/options/options.html  Settings page
 src/options/options.ts    Settings logic
@@ -1005,18 +1014,30 @@ tests/e2e/**              Playwright tests
 
 ### 7.2 Consent flow
 
-On the first AI run for a repository with `consentMode: "ask"`, the dialog shows
-a prompt with the exact text:
+With `consentMode: "allow"` code is sent without asking; with `deny` the dialog
+shows "AI explanations are disabled in settings." and sends nothing. With `ask`
+(the default), after the plan is built locally and only when at least one
+request would be sent (cached results need no consent), the dialog shows a
+prompt with the exact text:
 
 "Send code from {owner}/{repo} to {providerName} ({host})? Secrets are
 redacted automatically, but redaction is not guaranteed."
 
-Buttons: "Send once", "Always for this repo", "Cancel". An expandable "Preview
-payload" shows the redacted request body. "Always" writes `repoConsent`. `allow`
-skips the prompt; `deny` blocks all AI and shows "AI explanations are disabled
-in settings." The service worker enforces consent on every `explain` message
-(the content script is not trusted to have checked), by reading `repoConsent`
-and the pending one-time grant.
+The prompt also shows the estimate (REQ-AI-8) and an expandable "Preview
+payload" with the exact redacted system prompt and request texts that would be
+sent (the first 30,000 characters). Buttons: "Send once", "Always for this
+repo", "Cancel". Focus moves to "Send once". Agreeing counts as the explicit
+confirmation of the estimate. "Cancel" sends nothing and offers "Explain more".
+
+- "Always for this repo" writes `repoConsent` (`storage.local`); the options
+  page lists these under "Repositories" with a Remove button.
+- "Send once" writes a grant in `storage.session` that the dialog ends when it
+  closes and that lapses after 15 minutes.
+
+The service worker enforces consent on every `explain` message (the content
+script is not trusted to have checked): `allow` passes, `deny` blocks, and `ask`
+passes only for a stored `allow` decision or a live one-time grant. A stored
+`deny` for a repository blocks with `no_consent`.
 
 ### 7.3 Prompt injection hardening
 
@@ -1050,7 +1071,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | Parse failure | `parse` | "The diff could not be read. Showing no focused diff." (file listed raw) |
 | No provider configured | `no_provider` | "No AI provider is configured. Open settings to add one." Focused diff still shown |
 | Origin not granted | `no_permission` | "Permission needed for {host}. Open settings and re-save the provider." |
-| Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." While consent is "Ask" and the prompt does not exist yet: "Explanations send code to your provider. Choose \"Always allow\" under Privacy in settings to turn them on." |
+| Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." (a repository decision), or "AI explanations are disabled in settings." (Privacy set to never send) |
 | 401 or 403 from provider | `auth` | "{providerName} rejected the API key." |
 | 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |
 | Timeout | `timeout` | "{providerName} did not respond in time." |
@@ -1144,7 +1165,7 @@ updated handoff.
 | M2 | Lexer, normalization, classifiers, moves, transparency toggle | REQ-FILT-* with fixtures |
 | M3 | Settings, provider adapters, permissions, test connection, spike for the Anthropic header | REQ-PROV-*, REQ-CFG-*, REQ-SEC-4, -5 |
 | M4 | Orchestrator, prompt, batching, cache, progressive explanations, with redaction and excludes (moved up from M5 so no code is sent unprotected); code is sent only when consent is "Always allow" | REQ-AI-*, REQ-SEC-2, -3 |
-| M5 | Per-repository consent prompt and payload preview, hardening, accessibility pass | REQ-SEC-1, REQ-SEC-*, REQ-A11Y-* |
+| M5 | Per-repository consent prompt and payload preview, allow-listed logging, static hardening tests, accessibility pass | REQ-SEC-1, REQ-SEC-7, -8, REQ-A11Y-* |
 | M6 | Packaging, release workflow, docs | Zip installs cleanly on a fresh profile |
 
 ### 10.4 Distribution
