@@ -16,7 +16,7 @@
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "lint:md": "markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#.git\"",
+    "lint:md": "markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#.git\" \"#test-results\" \"#playwright-report\" \"#dist\" \"#dist-e2e\"",
     "package": "node scripts/package.mjs",
     "changelog:status": "node scripts/changelog-status.mjs",
     "icons": "node scripts/make-icons.mjs",

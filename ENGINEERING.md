@@ -992,7 +992,7 @@ pure, and fully tested here, and the runtime bundle stays dependency-light
 | `npm test` | Vitest unit tests |
 | `npm run build:e2e` | Typecheck, then build `dist-e2e/`, identical except shadow roots are open so tests can query them |
 | `npm run test:e2e` | `build:e2e`, then Playwright with `dist-e2e/` loaded |
-| `npm run lint:md` | `markdownlint-cli2` over all Markdown except `node_modules` and `.git` |
+| `npm run lint:md` | `markdownlint-cli2` over all Markdown except `node_modules`, `.git`, and generated test and build output |
 | `npm run icons` | Render `assets/icon.svg` to `src/icons/icon-{16,32,48,128}.png` (needs `rsvg-convert`) |
 | `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
 | `npm run changelog:status` | Print merge commits (UTC time, hash, subject) that `CHANGELOG.md` must not record |
