@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.2, design approved by owner. No code exists yet |
-| Last reviewed against code | Not applicable (2026-12-17T00:00:00Z, design only) |
+| Status | Draft 0.3, design approved by owner. Milestone M0 scaffold implemented; no product code yet |
+| Last reviewed against code | 2026-12-17T16:14:39Z (M0 scaffold) |
 | Base branch | `main` |
 | Audience | Engineers and agents who will build, review, and maintain the extension |
 
@@ -59,9 +59,12 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
 
 ### 2.1 Page integration (REQ-PAGE)
 
-- REQ-PAGE-1: The content script MUST run only on
-  `https://github.com/<owner>/<repo>/pull/<n>` and `.../pull/<n>/files`
-  (including trailing sub-paths that resolve to those two views).
+- REQ-PAGE-1: The content script MUST act only on
+  `https://github.com/<owner>/<repo>/pull/<n>` and `.../pull/<n>/files`, each
+  with an optional trailing slash, where `<n>` is a positive integer without
+  leading zeros. The manifest match is the broader `/pull/*`, so the script MUST
+  check the route itself (`parsePullRoute`) and ignore commit and commit-range
+  views such as `/pull/<n>/commits/<sha>` and `/pull/<n>/files/<a>..<b>`.
 - REQ-PAGE-2: The extension MUST add a button labeled "TL;DR" to the PR header
   action area. If the preferred anchor is absent, it MUST fall back to a
   fixed-position button so the feature stays reachable after GitHub markup
@@ -646,12 +649,12 @@ Applied to every outgoing section, line by line, replacing the match with
 | Type | Pattern (summary) |
 | --- | --- |
 | `private-key` | `-----BEGIN [A-Z ]*PRIVATE KEY-----` through `END`, whole block |
-| `aws-access-key` | `\b(AKIA|ASIA)[0-9A-Z]{16}\b` |
-| `github-token` | `\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b` |
+| `aws-access-key` | `\b(AKIA\|ASIA)[0-9A-Z]{16}\b` |
+| `github-token` | `\b(gh[pousr]_[A-Za-z0-9]{36,}\|github_pat_[A-Za-z0-9_]{22,})\b` |
 | `slack-token` | `\bxox[abprs]-[A-Za-z0-9-]{10,}\b` |
 | `jwt` | `\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b` |
 | `api-key` | `sk-[A-Za-z0-9_-]{20,}` |
-| `assigned-secret` | Value of `(password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*["'][^"']{8,}["']` (value only) |
+| `assigned-secret` | Value of `(password\|passwd\|secret\|token\|api[_-]?key\|authorization)\s*[:=]\s*["'][^"']{8,}["']` (value only) |
 
 Redaction is a safety net, not a guarantee, and the UI says so in the consent
 prompt. The redacted payload, not the original, is what "Preview payload" shows
@@ -880,21 +883,28 @@ credentials, code, or prompts (REQ-SEC-8). There are no exit codes.
 - Runtime target: Chrome 120+, ES2022 modules. Node for tooling is the current
   LTS, pinned in `.nvmrc`.
 - Package manager: npm with committed `package-lock.json`.
-- All dependencies are pinned to exact versions at scaffold time, recorded here
-  by major, and checked by `npm audit` in CI (`dependencies.md`). Versions below
-  were not resolvable when this was drafted (registry unreachable); the
-  scaffold step MUST record the exact versions it installs.
+- All dependencies are pinned to exact versions in `package.json` (no ranges)
+  with a committed `package-lock.json`, and `npm audit --omit=dev` runs in CI
+  (`dependencies.md`). Node is `>=24` (`engines`), CI uses `.nvmrc` (24, LTS).
 
-| Package | Major | Scope | Reason |
+Pinned at M0 (2026-12-17):
+
+| Package | Version | Scope | Reason |
 | --- | --- | --- | --- |
-| `typescript` | latest stable | dev | Type checking |
-| `vite` | latest stable | dev | Multi-entry build (service worker, content script, options page). No `crxjs` (D-7) |
-| `vitest` | latest stable | dev | Unit tests, matches Vite |
-| `zod` | latest stable | runtime | Validation of settings, messages, model output (`typescript.md`) |
-| `eslint`, `typescript-eslint` | latest stable | dev | Lint |
-| `prettier` | latest stable | dev | Formatter |
-| `@playwright/test`, `@axe-core/playwright` | latest stable | dev | End-to-end and accessibility checks with the built extension loaded |
-| `@types/chrome` | latest stable | dev | Extension API types |
+| `typescript` | 6.0.3 | dev | Type checking. 7.x is not used because `typescript-eslint` 8.76.0 supports `>=4.8.4 <6.1.0` |
+| `vite` | 8.4.4 | dev | Multi-entry build (service worker, content script, options page). No `crxjs` (D-7) |
+| `vitest` | 5.1.2 | dev | Unit tests, matches Vite |
+| `eslint`, `@eslint/js` | 10.17.0, 10.0.1 | dev | Lint |
+| `typescript-eslint` | 8.76.0 | dev | TypeScript lint rules |
+| `globals` | 17.15.0 | dev | Environment globals for lint |
+| `prettier` | 3.10.3 | dev | Formatter |
+| `markdownlint-cli2` | 0.24.2 | dev | Markdown lint (`markdown.md`) |
+| `@types/chrome`, `@types/node` | 0.3.10, 26.6.12 | dev | Extension API and test-time Node types |
+
+Added when first used, with exact pins recorded here in the same change:
+`zod` (runtime, M3: validation of settings, messages, and model output per
+`typescript.md`), `@playwright/test` and `@axe-core/playwright` (dev, M1:
+end-to-end and accessibility checks with the built extension loaded).
 
 There is no UI framework and no diff library: the parser and lexer are small,
 pure, and fully tested here, and the runtime bundle stays dependency-light
@@ -909,22 +919,27 @@ pure, and fully tested here, and the runtime bundle stays dependency-light
 | `npm run build` | Typecheck, then bundle to `dist/` |
 | `npm run dev` | Watch build; reload the unpacked extension manually |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | `eslint .` with warnings as errors |
+| `npm run lint` | `eslint . --max-warnings 0` |
 | `npm run format:check` | `prettier --check .` |
 | `npm test` | Vitest unit tests |
-| `npm run test:e2e` | Playwright with `dist/` loaded |
-| `npm run lint:md` | `npx --yes markdownlint-cli2 '**/*.md' '#node_modules/**' '#.git/**'` |
+| `npm run test:e2e` | Playwright with `dist/` loaded (added in M1) |
+| `npm run lint:md` | `markdownlint-cli2` over all Markdown except `node_modules` and `.git` |
 | `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
+| `npm run changelog:status` | Print merge commits (UTC time, hash, subject) that `CHANGELOG.md` must not record |
 
 Load the unpacked extension from `dist/` at `chrome://extensions`.
 
 ### 10.2 CI
 
-GitHub Actions on pull requests and `main`: install with `npm ci`, then
-typecheck, lint, format check, unit tests, build, e2e, markdown lint, and
-`npm audit --omit=dev`. Actions are pinned by commit SHA and workflow
-permissions are `contents: read` (`githubactions.md` is to be loaded when the
-workflow is written). The package zip is uploaded as a build artifact.
+The workflow `.github/workflows/ci.yml` is manual by default (`githubactions.md`):
+it always supports `workflow_dispatch`, and the `push` and `pull_request`
+triggers only run when the repository variable `AUTO_CI` is `true`. A run
+installs with `npm ci`, then runs typecheck, lint, format check, Markdown lint,
+unit tests, build, `npm audit --omit=dev`, and package (e2e is added in M1).
+Third-party actions are pinned by commit SHA, workflow permissions are
+`contents: read`, stale runs are cancelled, and the job has a timeout. Dependabot
+proposes weekly npm and action updates. The package zip is uploaded as a build
+artifact.
 
 ### 10.3 Delivery milestones
 
