@@ -1067,8 +1067,9 @@ bypass the host mapping and send the browser to the real site. The server
 reproduces the production redirect from `.diff` to the second host, sends no
 CORS headers there, and treats a missing `user_session=1` cookie as signed out.
 The test cookie is `SameSite=Lax`, so a passing run also shows that the service
-worker's request carries such cookies. This is evidence from a local stand-in,
-not from GitHub itself (HANDOFF H-9).
+worker's request carries such cookies. This is evidence from a local stand-in. The
+owner also confirmed the same behavior manually on a private repository on
+2026-12-17.
 
 ### 11.2 Realistic data
 
@@ -1101,10 +1102,9 @@ git-format with rename metadata, no dependence on lazy-loaded DOM. Rejected: DOM
 scraping (brittle, partial for large diffs); REST files API (needs a PAT for
 private repos, `patch` truncated for large files); fetching from the content
 script (the redirect target sends no CORS headers, so the response is unreadable
-there). Consequences: one more required host permission; whether the user's
-session cookies reach github.com from the worker must be confirmed on a private
-repository (HANDOFF H-9); very large PRs
-may hit GitHub's own diff limits (REQ-DIFF-5); a PAT-based API fallback is a
+there). Consequences: one more required host permission; the user's session
+cookies reaching github.com from the worker was confirmed by the owner on a
+private repository on 2026-12-17; very large PRs may hit GitHub's own diff limits (REQ-DIFF-5); a PAT-based API fallback is a
 possible later addition.
 
 **D-2: Deterministic filtering, then AI explains only.** Choice: hybrid, local
