@@ -1118,6 +1118,22 @@ pure, and fully tested here, and the runtime bundle stays dependency-light
 | `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
 | `npm run changelog:status` | Print merge commits (UTC time, hash, subject) that `CHANGELOG.md` must not record |
 
+The `Makefile` wraps these scripts and follows `agents/makefile.md`. Run `make`
+for the target list. Main targets:
+
+| Target | Action |
+| --- | --- |
+| `make deps` | `npm ci` when `package-lock.json` changed |
+| `make check` | Typecheck, lint, format check, and unit tests |
+| `make test/e2e` | Build `dist-e2e/`, then Playwright (`make deps/browsers` first) |
+| `make release/package` | Build and zip to `artifacts/github-focused-diff-<version>.zip` |
+| `make release/verify` | Package, write the SHA-256 checksum, and verify it |
+| `make libs-version` | List runtime dependency names and versions |
+| `make sbom` | CycloneDX 1.6 SBOM of runtime dependencies in `artifacts/sbom/` |
+| `make ci/all` | The CI steps in order (`ci/deps`, `ci/lint`, `ci/test`, `ci/build`, `ci/package`) |
+
+`clean`, `distclean`, and `purge` are not provided yet (HANDOFF H-16).
+
 Load the unpacked extension from `dist/` at `chrome://extensions`.
 
 ### 10.2 CI

@@ -34,6 +34,9 @@ npm run test:e2e   # end-to-end tests (first run: npx playwright install chromiu
 npm run package    # zip dist/ for distribution
 ```
 
+`make` lists equivalent targets (`make check`, `make release/package`,
+`make sbom`).
+
 Load the built `dist/` folder at `chrome://extensions` with Developer mode on
 and choose "Load unpacked". All scripts are listed in `ENGINEERING.md`
 section 10.1.

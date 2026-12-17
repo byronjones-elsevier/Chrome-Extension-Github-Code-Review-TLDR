@@ -31,6 +31,7 @@ Load the matching file before making decisions or edits in that topic.
 | Markdown and documentation | [`agents/markdown.md`](agents/markdown.md) |
 | Security and supply chain | [`agents/security.md`](agents/security.md) |
 | Tests | [`agents/testing.md`](agents/testing.md) |
+| Makefile and build targets | [`agents/makefile.md`](agents/makefile.md) |
 | Architecture and decisions | [`agents/architecture.md`](agents/architecture.md) |
 | Dependencies | [`agents/dependencies.md`](agents/dependencies.md) |
 | Configuration and secrets | [`agents/configuration.md`](agents/configuration.md) |

@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### feat/makefile: Makefile with build, check, release, SBOM, and CI targets
+
+- Branch: `feat/makefile`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-17T23:00:00Z
+- What it did:
+  - Added `Makefile` following `agents/makefile.md` (copied into `agents/`, routed from `AGENTS.md`): help, `deps`, `build`, `dev`, `check`, unit and e2e tests, `release/package`, `release/checksums`, `release/verify`, `libs-version`, `sbom`, and `ci/*` targets.
+  - Added `scripts/libs-version.sh`, `scripts/sbom.sh`, and `scripts/verify-package.sh`; `scripts/package.mjs` honors `OUT_DIR`; `artifacts/` is ignored.
+  - Added `@cyclonedx/cyclonedx-npm` 7.0.1 as a pinned dev dependency.
+- Spec and docs: ENGINEERING.md section 10.1; README; HANDOFF (H-16, H-17).
+- Verification: `make check`, `libs-version`, `release/verify`, `sbom`, and a failing `guard/env-` run behave as expected. Not run: `ci/*`, `build/e2e`, `deps/browsers`, the e2e `make` path.
+- Notes: `clean`, `distclean`, and `purge` were left out because their recursive deletion is denied to the agent (H-16).
+
 ### feat/m4-explanations: AI explanations per section with cache, batching, retries, redaction, and excludes
 
 - Branch: `feat/m4-explanations`, base `main`
