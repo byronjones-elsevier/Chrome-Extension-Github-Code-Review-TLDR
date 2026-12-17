@@ -7,8 +7,8 @@ Outstanding work only. Last updated: 2026-12-17T17:18:29Z
 - In flight: none. The M1 branch completes its task.
 - Verified 2026-12-17T17:18:29Z: `npm run typecheck`, `lint`, `format:check`, `lint:md`,
   `test` (unit), `test:e2e` (Playwright), `build`, and `npm audit` pass locally.
-- The e2e step was added to the CI workflow in this branch; its first GitHub
-  run is recorded in CHANGELOG.
+- The manually triggered CI workflow, with the e2e steps, passed on GitHub for
+  this branch (see CHANGELOG).
 - `AUTO_CI` is unset, so CI runs only when started manually.
 
 ## Resume here
@@ -41,7 +41,7 @@ None.
 
 - Enable automatic CI? Options: keep manual (current, per `githubactions.md`), or
   set the repository variable `AUTO_CI` to `true`. Recommendation: enable it
-  after the CI run on this branch is green.
+  now that the CI run on this branch is green.
 
 ## Known issues, risks, and unverified areas
 
