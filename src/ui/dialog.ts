@@ -22,6 +22,7 @@ export interface DialogOptions {
 }
 
 export interface Dialog {
+  isOpen(): boolean;
   open(): void;
   dispose(): void;
 }
@@ -165,6 +166,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   }
 
   return {
+    isOpen: () => dialog.open,
     open(): void {
       dialog.dataset["theme"] = colorTheme();
       if (!dialog.open) dialog.showModal();

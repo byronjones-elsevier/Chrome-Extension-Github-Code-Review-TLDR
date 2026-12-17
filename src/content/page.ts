@@ -17,10 +17,21 @@ interface Mounted {
 
 let mounted: Mounted | null = null;
 
-function findAnchor(): Element | null {
+/** Anchors where the host was placed but stayed invisible, so they are not tried again. */
+const rejected = new WeakSet<Element>();
+
+function isShown(element: Element): boolean {
+  return (
+    element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true })
+  );
+}
+
+/** The first preferred anchor that is on screen. Hidden copies, such as a sticky header, are skipped. */
+function findVisibleAnchor(): Element | null {
   for (const selector of ANCHORS) {
-    const found = document.querySelector(selector);
-    if (found !== null) return found;
+    for (const candidate of document.querySelectorAll(selector)) {
+      if (!rejected.has(candidate) && isShown(candidate)) return candidate;
+    }
   }
   return null;
 }
@@ -34,16 +45,48 @@ function pullTitle(route: PullRoute): string {
   return text !== undefined && text !== "" ? text : `pull request ${route.number}`;
 }
 
-/** Places the host in the page: inside the anchor when found, else fixed (REQ-PAGE-2). */
+let observer: MutationObserver | null = null;
+let checkTimer: ReturnType<typeof setTimeout> | undefined;
+
+function observe(): void {
+  observer?.disconnect();
+  observer?.observe(document.body, { childList: true, subtree: true });
+}
+
+/**
+ * Places the host in a visible anchor, or fixed at the corner (REQ-PAGE-2). Our own
+ * DOM changes are made while the observer is paused so they do not retrigger it.
+ */
 function place(host: HTMLElement): void {
-  const anchor = findAnchor();
-  if (anchor === null) {
-    host.classList.add("fixed");
-    document.body.append(host);
-  } else {
+  observer?.disconnect();
+  const anchor = findVisibleAnchor();
+  let placed = false;
+  if (anchor !== null) {
     host.classList.remove("fixed");
     anchor.prepend(host);
+    placed = isShown(host);
+    if (!placed) rejected.add(anchor);
   }
+  if (!placed) {
+    host.classList.add("fixed");
+    document.body.append(host);
+  }
+  observe();
+}
+
+/** Re-places the button when the page removed it, hid it, or revealed a better anchor. */
+function ensurePlaced(): void {
+  if (mounted === null || mounted.dialog.isOpen()) return;
+  const { host } = mounted;
+  const fixed = host.classList.contains("fixed");
+  if (!host.isConnected || !isShown(host) || (fixed && findVisibleAnchor() !== null)) {
+    place(host);
+  }
+}
+
+function scheduleCheck(): void {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(ensurePlaced, 250);
 }
 
 function mount(route: PullRoute): void {
@@ -67,11 +110,15 @@ function mount(route: PullRoute): void {
   });
   button.addEventListener("click", () => dialog.open());
   root.append(button);
-  place(host);
   mounted = { route, host, dialog };
+  observer = new MutationObserver(scheduleCheck);
+  place(host);
 }
 
 function teardown(): void {
+  clearTimeout(checkTimer);
+  observer?.disconnect();
+  observer = null;
   mounted?.dialog.dispose();
   mounted?.host.remove();
   mounted = null;
@@ -85,9 +132,9 @@ function evaluate(): void {
     return;
   }
   if (mounted !== null && sameRoute(mounted.route, route)) {
-    if (!mounted.host.isConnected || mounted.host.classList.contains("fixed")) {
-      place(mounted.host);
-    }
+    // A Turbo render may have replaced <body>, so the observer must follow it.
+    observe();
+    ensurePlaced();
     return;
   }
   teardown();

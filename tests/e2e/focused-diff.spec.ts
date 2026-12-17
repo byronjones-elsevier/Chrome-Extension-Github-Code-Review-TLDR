@@ -172,3 +172,28 @@ test("a page-context fetch of the diff fails, which is why the worker fetches it
   });
   expect(outcome).toBe("blocked");
 });
+
+test("uses the fixed button when the only anchor is hidden (REQ-PAGE-2)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/10");
+  await expect(page.locator("#gfd-host.fixed")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
+});
+
+test("restores the button when the page re-renders its header (REQ-PAGE-3)", async () => {
+  const page = await context.newPage();
+  await page.goto(FILES_URL);
+  await expect(page.locator(".pr-review-tools > #gfd-host")).toHaveCount(1);
+  // Replace the header the way a client-side re-render would, with no Turbo event.
+  await page.evaluate(() => {
+    document.querySelector(".pr-review-tools")?.remove();
+    setTimeout(() => {
+      const replacement = document.createElement("div");
+      replacement.className = "pr-review-tools";
+      document.querySelector("main")?.append(replacement);
+    }, 150);
+  });
+  await expect(page.locator(".pr-review-tools > #gfd-host")).toHaveCount(1);
+  await expect(page.locator("#gfd-host")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
+});

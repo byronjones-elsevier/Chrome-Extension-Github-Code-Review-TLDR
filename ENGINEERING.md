@@ -66,13 +66,18 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
   check the route itself (`parsePullRoute`) and ignore commit and commit-range
   views such as `/pull/<n>/commits/<sha>` and `/pull/<n>/files/<a>..<b>`.
 - REQ-PAGE-2: The extension MUST add a button labeled "TL;DR" to the PR header
-  action area. If the preferred anchor is absent, it MUST fall back to a
-  fixed-position button so the feature stays reachable after GitHub markup
-  changes.
+  action area. If no preferred anchor is present and visible (a hidden copy,
+  such as a sticky header, does not count), or the button is still invisible
+  after placement, it MUST fall back to a fixed-position button so the feature
+  stays reachable after GitHub markup changes.
 - REQ-PAGE-3: GitHub navigates without full page loads. The content script MUST
   re-evaluate the route on `turbo:load`, `turbo:render`, and `popstate`, mount
   the button at most once per page, and remove it and close the dialog when the
-  route is no longer a PR page.
+  route is no longer a PR page. GitHub's React views also
+  replace the header without any such event, so the script MUST watch DOM
+  changes (debounced to 250 ms) and re-place the button when the page removes or
+  hides it, or reveals a visible anchor while the button is fixed. It MUST NOT
+  move the button while the dialog is open.
 - REQ-PAGE-4: The extension MUST NOT scrape diff content from the page DOM. It
   MUST obtain the diff by fetching `https://github.com/<owner>/<repo>/pull/<n>.diff`
   from the service worker with `credentials: "include"`, following the redirect

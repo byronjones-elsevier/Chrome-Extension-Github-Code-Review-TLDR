@@ -83,6 +83,15 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         return;
       }
       if (url.pathname === "/octo/repo/pull/9") return html(page("No anchor here", false));
+      if (url.pathname === "/octo/repo/pull/10") {
+        // Only a hidden header copy exists, like a sticky header that is not showing.
+        return html(
+          page("Hidden anchor", false).replace(
+            "</main>",
+            '<div class="pr-review-tools" style="display:none"></div></main>',
+          ),
+        );
+      }
       return html(page("Fix pricing", true));
     },
   );
