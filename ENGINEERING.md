@@ -1,0 +1,1095 @@
+# ENGINEERING: GitHub Focused Diff
+
+| Field | Value |
+| --- | --- |
+| Status | Draft 0.2, design approved by owner. No code exists yet |
+| Last reviewed against code | Not applicable (2026-12-17T00:00:00Z, design only) |
+| Base branch | `main` |
+| Audience | Engineers and agents who will build, review, and maintain the extension |
+
+This is the primary specification. Where code, `README.md`, or any other
+document disagrees with it, that is a defect to resolve in the same change set.
+Requirement words (MUST, SHOULD, MAY) follow RFC 2119.
+
+## 1. Overview
+
+### 1.1 Purpose
+
+GitHub Focused Diff is a Google Chrome extension (Manifest V3) for GitHub pull requests on
+`github.com`. It builds a focused diff of a pull request that shows only the
+changed regions that are materially relevant, hides changes that cannot affect
+behavior or meaning (formatting, import order, comments, pure moves and
+renames), and attaches a short AI-generated explanation to each remaining
+section. The focused diff opens in a modal dialog over the PR page.
+
+### 1.2 Scope (version 1)
+
+- Chrome (and Chromium browsers supporting MV3) on `https://github.com`.
+- Pull request conversation page and Files changed page, whole-PR diff.
+- Deterministic materiality filtering that runs locally.
+- AI explanations from user-configured providers: Anthropic (native API) and any
+  OpenAI-compatible endpoint (OpenAI, Azure OpenAI, OpenRouter, Ollama, LM
+  Studio, corporate gateways).
+- A settings page for providers, privacy controls, filters, and limits.
+
+### 1.3 Non-goals (version 1)
+
+- GitHub Enterprise Server hosts (see D-14 for the planned extension point).
+- Posting review comments, approving, or any write action against GitHub.
+- Per-commit or commit-range views (`/pull/N/commits/<sha>`, `/files/<a>..<b>`).
+- AST-based semantic equivalence (see D-3).
+- Any backend service, telemetry, or analytics.
+- Firefox, Safari, GitLab, Bitbucket.
+- Fixing the user's code or suggesting review verdicts.
+
+### 1.4 Design principles
+
+1. **Show when in doubt.** A change is hidden only when the filter can prove it
+   is immaterial under its rules. Hiding something that matters is the worst
+   failure; showing something that does not is a minor one.
+2. **The deterministic diff never depends on AI.** The focused diff renders
+   first; explanations arrive afterward and failure of AI never blocks it.
+3. **Code leaves the browser only with consent**, only to a destination the user
+   configured, and only after redaction.
+4. **Keys live in one place**, the service worker.
+
+## 2. Requirements
+
+IDs are stable. Tests, changelog entries, and handoff items refer to them.
+
+### 2.1 Page integration (REQ-PAGE)
+
+- REQ-PAGE-1: The content script MUST run only on
+  `https://github.com/<owner>/<repo>/pull/<n>` and `.../pull/<n>/files`
+  (including trailing sub-paths that resolve to those two views).
+- REQ-PAGE-2: The extension MUST add a button labeled "TL;DR" to the PR header
+  action area. If the preferred anchor is absent, it MUST fall back to a
+  fixed-position button so the feature stays reachable after GitHub markup
+  changes.
+- REQ-PAGE-3: GitHub navigates without full page loads. The content script MUST
+  re-evaluate the route on `turbo:load`, `turbo:render`, and `popstate`, mount
+  the button at most once per page, and remove it and close the dialog when the
+  route is no longer a PR page.
+- REQ-PAGE-4: The extension MUST NOT scrape diff content from the page DOM. It
+  MUST obtain the diff by fetching `https://github.com/<owner>/<repo>/pull/<n>.diff`
+  from the content script with `credentials: "include"` (same origin).
+- REQ-PAGE-5: If the fetch returns 401, 403, 404, or a login redirect, the
+  dialog MUST show the "not signed in or no access" error (section 8).
+- REQ-PAGE-6: The extension MUST NOT modify GitHub's own DOM other than adding
+  the one button host element.
+
+### 2.2 Diff parsing and focused diff (REQ-DIFF)
+
+- REQ-DIFF-1: The parser MUST accept `git diff` extended unified format: file
+  headers, `rename from`/`rename to`, `similarity index`, `new file mode`,
+  `deleted file mode`, `Binary files ... differ`, `\ No newline at end of file`,
+  and multiple hunks per file.
+- REQ-DIFF-2: A **change block** is a maximal run of consecutive `-`/`+` lines
+  inside a hunk, bounded by context lines or hunk edges. Classification is per
+  block (D-8).
+- REQ-DIFF-3: A **section** is a group of material blocks in one file whose
+  gaps are at most `2 * contextLines` unchanged lines, rendered with
+  `contextLines` (default 3) lines of context on each side.
+- REQ-DIFF-4: Each section MUST show new-file line numbers (old-file numbers
+  for pure deletions) and a link to the same location in GitHub's Files changed
+  view.
+- REQ-DIFF-5: Binary files, files whose diff GitHub omitted ("Large diffs are
+  not rendered"), and files that exceed the size limits in section 3.3 MUST be
+  listed with a reason and MUST NOT be silently dropped.
+- REQ-DIFF-6: The dialog MUST show how much was hidden, by category, and MUST
+  offer a toggle "Show hidden changes" that reveals every hidden block inline,
+  labeled with its category (REQ-FILT-7).
+
+### 2.3 Materiality filtering (REQ-FILT)
+
+All four classes below are enabled by default and individually switchable in
+settings. Precedence when several match is given in section 5.4.
+
+- REQ-FILT-1 (formatting): A block MUST be classified `formatting` when the
+  token streams of its removed and added lines are equal after normalization
+  (section 5.2). This covers whitespace, indentation, line wrapping, blank
+  lines, and, for languages that allow it, quote style, trailing commas, and
+  optional semicolons.
+- REQ-FILT-2 (comment-only): A block MUST be classified `comment` when it is
+  not `formatting` but its token streams are equal after also removing comments.
+- REQ-FILT-3 (import reorder): A block MUST be classified `import-reorder` when
+  both sides consist solely of import statements and the multisets of
+  normalized statements are equal, where members inside braces compare as sets.
+- REQ-FILT-4 (renames): A file whose header shows `similarity index 100%` with
+  `rename from`/`rename to` MUST be classified `rename` and shown as a one-line
+  entry "Renamed: old/path -> new/path".
+- REQ-FILT-5 (moves): A pure-deletion block and a pure-addition block, in the
+  same or different files, MUST be classified `move` when they have at least 3
+  non-blank normalized lines and equal normalized token streams. Each moved pair
+  is shown once in a "Moved code" list with both locations.
+- REQ-FILT-6 (fail safe): If the lexer cannot complete a block (unterminated
+  string or block comment at the block edge, unknown language needing more than
+  whitespace rules, or any exception), the block MUST be treated as material.
+- REQ-FILT-7 (transparency): Every hidden block MUST be recoverable through the
+  "Show hidden changes" toggle, labeled with its category. Category counts MUST
+  appear in the summary line.
+- REQ-FILT-8 (whitespace-significant languages): For Python, YAML, Makefile,
+  Markdown, and unknown extensions, line breaks and leading indentation depth
+  MUST be preserved as tokens, so re-indentation and re-wrapping are material.
+- REQ-FILT-9: The filter MUST be pure and deterministic: no network, no
+  `chrome.*`, no DOM, and the same input MUST give the same output.
+
+### 2.4 AI explanations (REQ-AI)
+
+- REQ-AI-1: Each section MUST receive an explanation of what the change does,
+  at most 3 sentences, plus a `category` from the fixed set
+  `logic | api | config | dependency | test | docs | build | other`.
+- REQ-AI-2: The AI MUST only explain; it MUST NOT hide, reorder, or drop
+  sections.
+- REQ-AI-3: Explanations MUST be rendered as text. HTML from a model MUST never
+  be inserted into the DOM. The only inline formatting supported is backtick
+  code spans, built from DOM nodes.
+- REQ-AI-4: Every explanation MUST be visibly labeled "AI-generated" with the
+  provider display name and model.
+- REQ-AI-5: Requests MUST request structured output and the response MUST be
+  validated against the zod schema in section 4.3. On invalid output the
+  orchestrator MUST retry once with a repair instruction, then mark the section
+  "Explanation unavailable".
+- REQ-AI-6: Sections are batched per file under a token budget (section 5.6),
+  run with bounded concurrency, and MUST be cancellable. Closing the dialog
+  cancels all in-flight requests.
+- REQ-AI-7: Results MUST be cached (section 4.5) so reopening the dialog or
+  reloading a PR at the same head SHA makes no repeat request.
+- REQ-AI-8: Before sending, the dialog MUST show an estimate of input tokens and
+  request count. When the estimate exceeds `confirmAboveTokens` the run MUST
+  wait for explicit confirmation.
+- REQ-AI-9: Prompts MUST treat PR title, description, code, and comments as
+  untrusted data (prompt-injection hardening, section 7.3). Models are given no
+  tools beyond the single structured-output function.
+
+### 2.5 Providers (REQ-PROV)
+
+- REQ-PROV-1: Exactly two adapters ship: `anthropic` (Messages API) and
+  `openai-compatible` (Chat Completions). Each provider entry has an arbitrary
+  display name and a user-set base URL (D-4).
+- REQ-PROV-2: A provider entry MUST hold: id, display name, kind, base URL,
+  model, optional API key, optional extra headers, `maxOutputTokens`,
+  `temperature`. Validation is in section 3.2.
+- REQ-PROV-3: Saving a provider MUST request the optional host permission for
+  its origin from the options page (user gesture). A provider whose origin is
+  not granted MUST NOT be callable and shows "Permission needed".
+- REQ-PROV-4: A "Test connection" action MUST send a fixed one-line prompt that
+  contains no repository content, and report success, latency, or the mapped
+  error.
+- REQ-PROV-5: The API key is optional (local models) and MUST be sent only to
+  the origin of its own provider's base URL.
+- REQ-PROV-6: Exactly one provider is active at a time; the dialog header shows
+  it and lets the user switch for the next run.
+
+### 2.6 Dialog UI (REQ-UI)
+
+- REQ-UI-1: The dialog MUST be a native `<dialog>` opened with `showModal()`,
+  hosted in a closed-mode Shadow DOM so GitHub styles do not leak in or out.
+- REQ-UI-2: Layout: header (PR title, repo, provider and model, close), summary
+  line, left file list, main section list. On narrow viewports the file list
+  collapses into a disclosure.
+- REQ-UI-3: The deterministic focused diff MUST render before any AI call
+  starts. Explanations fill in as they arrive; each section shows one of:
+  pending, ready, unavailable, excluded.
+- REQ-UI-4: Each section shows file path, line range, category badge, the
+  explanation, and the mini-diff with `+`/`-` markers and line numbers.
+- REQ-UI-5: The dialog MUST follow GitHub's color mode (`data-color-mode`,
+  falling back to `prefers-color-scheme`) using CSS custom properties.
+- REQ-UI-6: Controls: Show hidden changes, Expand all, Collapse all, Copy
+  section as Markdown, Re-run explanations (bypass cache), Provider switch.
+
+### 2.7 Configuration (REQ-CFG)
+
+- REQ-CFG-1: Settings are edited on an options page (`options_ui`, opens in a
+  tab) and validated against the zod schema in section 3.1 on every write and
+  on load.
+- REQ-CFG-2: Invalid stored settings MUST fall back to defaults for the invalid
+  key only, show a notice on the options page naming the key, and never include
+  secret values in that notice.
+- REQ-CFG-3: Settings MAY be exported to and imported from JSON. Export MUST
+  never contain API keys; import MUST validate before applying.
+- REQ-CFG-4: Defaults are in section 3.1 and MUST match the code (spec test,
+  section 11.3).
+
+### 2.8 Security and privacy (REQ-SEC)
+
+- REQ-SEC-1 (consent): Code MUST NOT be sent to a provider until the user has
+  consented for that repository (section 7.2). Default mode is `ask`.
+- REQ-SEC-2 (redaction): With `redactSecrets` on (default), secrets MUST be
+  redacted from every payload before sending (section 5.5).
+- REQ-SEC-3 (excludes): Files matching `excludeGlobs` MUST never be sent. They
+  still appear in the local focused diff, marked "Excluded from AI".
+- REQ-SEC-4 (key custody): API keys MUST be stored only in
+  `chrome.storage.local` under `secrets`, with access level
+  `TRUSTED_CONTEXTS` so content scripts cannot read it. Only the service worker
+  reads keys. Keys MUST NOT appear in messages to content scripts, logs,
+  errors, exports, or the DOM. The options page shows only a masked value and
+  supports replace and delete.
+- REQ-SEC-5 (key persistence): Each provider form has a checkbox "Remember API
+  key on this device", checked by default. Checked stores the key with
+  `keyPersistence: "persistent"` (`storage.local`). Unchecked stores it with
+  `keyPersistence: "session"` (`storage.session`, cleared when the browser
+  closes), and the dialog asks for the key again when it is missing.
+- REQ-SEC-6 (network allowlist): The only destinations are `github.com` and
+  origins the user has granted for configured providers. The extension page CSP
+  enforces this ceiling (section 7.4).
+- REQ-SEC-7: No remote code, no `eval`, no inline script. No telemetry.
+- REQ-SEC-8: Logging MUST NOT include keys, code, diffs, or prompts. Debug
+  logging is off by default and still excludes those.
+- REQ-SEC-9: Corporate gateways are first-class: a base URL pointing at an
+  internal gateway MUST work with no key and with custom headers.
+
+### 2.9 Accessibility (REQ-A11Y)
+
+- REQ-A11Y-1: Fully keyboard operable: open button, dialog, file list, section
+  disclosures, toggles, and settings. Esc closes the dialog and focus returns to
+  the TL;DR button.
+- REQ-A11Y-2: Visible focus indicator, logical focus order, accessible names on
+  all controls, and the dialog labeled by its title.
+- REQ-A11Y-3: Meaning is never conveyed by color alone: diff lines carry `+`
+  and `-` markers, categories carry text labels.
+- REQ-A11Y-4: Text contrast at least 4.5:1 in light and dark modes.
+- REQ-A11Y-5: Progress and result changes are announced through a polite live
+  region (for example "Explained 12 of 40 sections").
+- REQ-A11Y-6: Honors `prefers-reduced-motion`; no animation is required to
+  understand state.
+- REQ-A11Y-7: Form errors on the options page are associated with their
+  controls (`aria-describedby`) and summarized at the top.
+
+### 2.10 Performance and limits (REQ-PERF)
+
+- REQ-PERF-1: For a 100-file, 5,000-changed-line PR, the focused diff MUST
+  render within 2 s after the `.diff` response is received, on a current laptop.
+  Parsing and classification yield to the event loop at least every 20 files.
+- REQ-PERF-2: Defaults and caps are in section 3.3. Exceeding a cap degrades
+  with a notice; it never fails silently.
+
+### 2.11 Compatibility (REQ-COMPAT)
+
+- REQ-COMPAT-1: Chrome 120 or later (MV3, `storage.session`,
+  `setAccessLevel`).
+- REQ-COMPAT-2: The extension uses the browser's network stack, so a
+  TLS-inspecting corporate proxy whose CA is in the OS trust store works with no
+  extra configuration.
+
+## 3. External interfaces
+
+There is no CLI, so the command-line rules in `cli.md` do not apply. The
+interfaces are the manifest, the settings, messages, and provider HTTP APIs.
+
+### 3.1 Settings schema and defaults
+
+Stored under `chrome.storage.local` key `settings`, validated with zod.
+`schemaVersion` starts at 1; a schema change ships a migration.
+
+```ts
+interface Settings {
+  schemaVersion: 1;
+  providers: Provider[];            // default: []
+  activeProviderId: string | null;  // default: null
+  privacy: {
+    consentMode: "ask" | "allow" | "deny";   // default "ask"
+    redactSecrets: boolean;                  // default true
+    includePrTitle: boolean;                 // default true
+    includePrDescription: boolean;           // default false
+    confirmAboveTokens: number;              // default 50000
+    excludeGlobs: string[];                  // default below
+  };
+  filters: {
+    formatting: boolean;     // default true
+    comment: boolean;        // default true
+    importReorder: boolean;  // default true
+    movesAndRenames: boolean;// default true
+  };
+  diff: { contextLines: number };            // default 3, range 0..10
+  explain: {
+    language: string;                        // default "English", 1..40 chars
+    detail: "brief" | "standard";            // default "standard"
+  };
+  limits: {
+    concurrency: number;                     // default 3, range 1..8
+    requestTimeoutMs: number;                // default 90000, 5000..300000
+    maxInputTokensPerRequest: number;        // default 24000, 2000..200000
+    maxSectionsPerRun: number;               // default 200, 1..1000
+  };
+}
+
+interface Provider {
+  id: string;                    // uuid, generated
+  name: string;                  // 1..60 chars
+  kind: "anthropic" | "openai-compatible";
+  baseUrl: string;               // see validation
+  model: string;                 // 1..120 chars, free text
+  extraHeaders: Record<string, string>;  // default {}
+  maxOutputTokens: number;       // default 2048, 256..16000
+  temperature: number;           // default 0.2, 0..1
+  keyPersistence: "persistent" | "session";  // default "persistent"
+}
+```
+
+Default `excludeGlobs`:
+
+```text
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/id_rsa*
+**/secrets/**
+**/*.lock
+**/package-lock.json
+**/pnpm-lock.yaml
+**/yarn.lock
+**/*.min.js
+**/*.min.css
+**/*.map
+```
+
+Secrets are stored separately: `secrets: Record<providerId, string>` in
+`storage.local` or `storage.session` according to `keyPersistence`. Repository
+consent is stored as `repoConsent: Record<"owner/repo", "allow" | "deny">`.
+
+### 3.2 Provider validation
+
+| Field | Rule | Error text |
+| --- | --- | --- |
+| `baseUrl` | Parses as URL; scheme `https`, or `http` only for host `localhost` or `127.0.0.1`; no credentials, query, or fragment; trailing slash stripped | "Enter a valid https URL (http is allowed only for localhost)." |
+| `model` | Non-empty, no whitespace | "Enter a model name." |
+| `name` | 1..60 chars, unique | "Enter a unique name (1 to 60 characters)." |
+| `extraHeaders` | Names match `^[A-Za-z0-9-]+$`; names `Authorization`, `x-api-key`, `Host`, `Cookie` rejected (set via key field) | "Header name not allowed." |
+| `maxOutputTokens` | Integer in range | "Enter a whole number from 256 to 16000." |
+| `temperature` | Number in range | "Enter a number from 0 to 1." |
+
+When the user enters a value that the spec does not constrain further, the
+options page uses these rules; free-form input is never accepted without them
+(per `coding.md` input validation).
+
+### 3.3 Limits
+
+| Limit | Default | Behavior when exceeded |
+| --- | --- | --- |
+| Diff size | 5 MB | Notice "Diff too large; showing first N files"; remaining files listed as skipped |
+| Files analyzed | 300 | Same, GitHub itself caps near this |
+| Sections per run (`maxSectionsPerRun`) | 200 | Remaining sections get "Not explained (run limit)" and a "Explain more" button |
+| Input tokens per request | 24,000 (estimate = chars / 4) | Batch split; one oversized section is split by hunk, then truncated with a marker |
+| Concurrency | 3 | Queue |
+| Request timeout | 90 s | Abort, mapped error |
+| Retries | 429 and 5xx: 3 tries, exponential backoff 1 s, 2 s, 4 s, honoring `Retry-After` up to 30 s | Mapped error |
+
+### 3.4 Manifest
+
+The manifest is the permission contract. A spec test (section 11.3) compares
+`permissions`, `host_permissions`, `optional_host_permissions`, and
+`content_security_policy` in the built manifest to this block.
+
+```json
+{
+  "manifest_version": 3,
+  "name": "GitHub Focused Diff",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage"],
+  "host_permissions": ["https://github.com/*"],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*/*/pull/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "GitHub Focused Diff settings" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"
+  }
+}
+```
+
+No `tabs`, `activeTab`, `scripting`, `cookies`, or `webRequest` permission is
+requested. Clicking the toolbar icon opens the options page.
+
+### 3.5 Internal messages
+
+Content script to service worker over `chrome.runtime.connect({name: "llm"})`
+(a long-lived port, which also keeps the worker alive, D-5). All messages are
+JSON and validated with zod on receipt.
+
+| Type | Direction | Payload | Response |
+| --- | --- | --- | --- |
+| `explain` | content to worker | `{requestId, providerId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}` |
+| `cancel` | content to worker | `{requestId}` | none |
+| `ping` | content to worker | none, every 20 s while requests are in flight | `pong` |
+| `providers` | content to worker | none | `{active: {id, name, model, host}, all: [{id, name, model, host}]}` (never keys) |
+
+Error codes: `no_provider`, `no_permission`, `no_consent`, `auth`, `rate_limit`,
+`timeout`, `network`, `bad_output`, `server`, `cancelled`.
+
+### 3.6 Provider HTTP contracts
+
+**Anthropic** (`kind: anthropic`): `POST {baseUrl}/v1/messages`.
+
+- Headers: `content-type: application/json`, `x-api-key: <key>` (omitted if no
+  key), `anthropic-version: 2023-06-01`, plus `extraHeaders`.
+- Body: `model`, `max_tokens`, `temperature`, `system`, `messages` with one user
+  message, `tools` with one tool `report_explanations` whose `input_schema` is
+  the JSON Schema of section 4.3, and `tool_choice` forcing that tool.
+- Result: the `tool_use` content block's `input`.
+- The `anthropic-dangerous-direct-browser-access` header MUST NOT be needed,
+  because the service worker has host permission. A spike in milestone M3
+  confirms this, and the adapter adds the header only if that spike proves it
+  necessary.
+
+**OpenAI-compatible** (`kind: openai-compatible`):
+`POST {baseUrl}/chat/completions` (so the base URL includes the version segment,
+for example `https://api.openai.com/v1`).
+
+- Headers: `content-type: application/json`, `authorization: Bearer <key>`
+  (omitted if no key), plus `extraHeaders`.
+- Body: `model`, `max_tokens`, `temperature`, `messages` (system, user), and
+  `response_format: {type: "json_schema", json_schema: {name, strict: true,
+  schema}}`.
+- Fallback for servers that reject `json_schema` (HTTP 400 naming
+  `response_format`): retry once with `response_format: {type: "json_object"}`
+  and the schema stated in the prompt. Remember the choice per provider for the
+  session.
+- Result: `choices[0].message.content` parsed as JSON.
+
+## 4. Data
+
+### 4.1 Input: unified diff quirks
+
+- Paths with spaces and quotes appear C-quoted (`"a/my \"file\".ts"`); the
+  parser MUST unquote them.
+- Renames with changes use `rename from`/`rename to` and a `similarity index`
+  below 100; they are ordinary diffs with the new path.
+- Mode-only changes and empty-file creations have no hunks and are listed as
+  "Mode change" or "Empty file".
+- `\ No newline at end of file` is metadata, not a content line. A change that
+  only adds or removes the final newline is `formatting`.
+- CRLF vs LF differences are whitespace and are normalized away.
+- Submodule changes (`Subproject commit`) are listed, never classified.
+
+### 4.2 Internal types
+
+```ts
+type Category = "formatting" | "comment" | "import-reorder" | "move" | "rename";
+
+interface FileDiff {
+  oldPath: string | null; newPath: string | null;
+  status: "added" | "deleted" | "modified" | "renamed" | "binary" | "mode";
+  similarity?: number; hunks: Hunk[];
+}
+interface Hunk { oldStart: number; newStart: number; lines: DiffLine[]; }
+interface DiffLine { kind: "ctx" | "add" | "del"; text: string; oldNo?: number; newNo?: number; }
+interface Block {
+  fileIndex: number; hunkIndex: number; start: number; end: number;  // line indices
+  removed: string[]; added: string[];
+  verdict: { material: true } | { material: false; category: Category };
+}
+interface Section {
+  id: string;            // sha256(file path + first block start + normalized text), hex, first 16 chars
+  filePath: string; language: string;
+  newRange: [number, number]; lines: DiffLine[]; blocks: Block[];
+}
+```
+
+### 4.3 AI output schema
+
+```ts
+const Explanation = z.object({
+  sectionId: z.string(),
+  summary: z.string().min(1).max(600),
+  category: z.enum(["logic","api","config","dependency","test","docs","build","other"]),
+});
+const Result = z.object({ explanations: z.array(Explanation) });
+```
+
+Every requested `sectionId` MUST appear exactly once. Missing ids trigger the
+repair retry for those sections only. Unknown ids are discarded.
+
+### 4.4 Output: dialog summary line
+
+Exact format, categories listed only when non-zero, in this order:
+
+```text
+Showing {m} of {t} changed blocks in {f} files. Hidden: {a} formatting, {b} comment-only, {c} import reorder, {d} moved, {e} renamed.
+```
+
+When nothing is hidden: `Showing {m} of {t} changed blocks in {f} files.`
+Singular files: `1 file`. Pluralization of "block" follows the same rule.
+
+### 4.5 Cache
+
+IndexedDB database `focused-diff-cache`, store `explanations`, key
+`sha256(providerKind | model | promptVersion | explainLanguage | detail | section normalized text)`.
+Value: `{summary, category, createdAt}`. It stores no code. Cap 20 MB or 5,000
+entries, least recently used evicted. "Clear cache" on the options page. The
+cache key excludes PR identity on purpose: identical normalized changes reuse
+explanations across PRs and head SHAs.
+
+### 4.6 Layout and naming
+
+Repository file map is in section 6.3. Build output is `dist/` (gitignored) and
+the release artifact is `github-focused-diff-<version>.zip`.
+
+## 5. Behavior and algorithms
+
+### 5.1 End-to-end flow
+
+1. Content script mounts the button (REQ-PAGE-2, -3).
+2. User clicks TL;DR. Dialog opens with "Loading pull request diff...".
+3. Fetch `.diff` (REQ-PAGE-4). Parse (REQ-DIFF-1). Load settings.
+4. Classify blocks (5.3), build sections (REQ-DIFF-3), render the focused diff
+   and summary (REQ-UI-3).
+5. If a provider is active and consent allows (7.2): redact (5.5), batch (5.6),
+   show the estimate (REQ-AI-8), then request explanations with caching and
+   cancellation.
+6. Results fill in sections. Failures mark sections "Explanation unavailable"
+   with the mapped reason and a Retry action.
+
+### 5.2 Normalization and tokenization
+
+For a block, build `removedText` and `addedText` by joining lines with `\n`.
+Tokenize each side with the language's lexer, then normalize.
+
+**Lexer.** A single-pass scanner producing tokens of type `ident`, `number`,
+`string`, `comment`, `punct`, `newline`, and `indent(n)`. Whitespace between
+tokens is dropped (modes below). Language rules come from a table keyed by file
+extension:
+
+| Field | Meaning |
+| --- | --- |
+| `lineComment` | Prefixes, for example `//`, `#`, `--` |
+| `blockComment` | Delimiter pairs, for example `/* */`, `<!-- -->` |
+| `strings` | Quote characters and whether backslash escapes apply; triple quotes for Python |
+| `whitespace` | `free` (default for C-like), `indent` (Python, YAML, Makefile), `newline` (Markdown, unknown) |
+| `flags` | `quoteEquiv`, `optionalSemi`, `trailingComma` |
+
+`free`: drop all whitespace and newlines. `indent`: keep one `newline` token per
+line break and an `indent(n)` token with the count of leading whitespace
+columns (tab = 4) for each non-blank line; collapse blank lines. `newline`:
+keep `newline` tokens but not indentation. Unknown extensions use `newline`
+mode with `//`, `#` not recognized as comments.
+
+**Level 2 normalizations** (applied only where the language flag is set):
+
+- `quoteEquiv`: a `string` token whose content has no backslash is replaced by
+  its content with a canonical quote, so `'a'` equals `"a"`. Template literals
+  are never altered.
+- `optionalSemi`: a `;` token is dropped when it is the last token of its line
+  in the original text or is followed immediately by `}`. Mid-line semicolons
+  (`for (;;)`, `a; b`) are kept.
+- `trailingComma`: a `,` token immediately followed by `)`, `]`, or `}` is
+  dropped.
+
+Languages: `quoteEquiv` for ts, tsx, js, jsx, mjs, cjs, json, jsonc, css, scss,
+less, java, kt, c, cpp, h, hpp, cs, php, swift, rs (strings with `'` excluded
+for rs, java, c, cpp, cs because `'` is a char literal there, so only `"` is
+canonical). `optionalSemi` for ts, tsx, js, jsx, mjs, cjs, css, scss, less, kt,
+swift. `trailingComma` for ts, tsx, js, jsx, mjs, cjs, json, jsonc, rs, go,
+java, kt, swift, cs, php, scss. JSON never gets `optionalSemi`.
+
+**Fail safe (REQ-FILT-6).** The scanner reports `incomplete` when it ends
+inside a string or block comment, or meets an unterminated triple quote. An
+`incomplete` side makes the block material.
+
+### 5.3 Classification per block
+
+For each block with a language `L`:
+
+1. If a side is `incomplete`: material.
+2. If `filters.formatting` and `tokens(removed)` equals `tokens(added)` with
+   comments retained: category `formatting`. Pure blank-line additions or
+   deletions fall here because both token streams are empty.
+3. Else if `filters.comment` and the streams are equal after deleting `comment`
+   tokens: category `comment`.
+4. Else if `filters.importReorder` and `L` has an import spec and both sides
+   segment fully into import statements: compare the multisets of normalized
+   statements (named specifiers inside `{}` sorted); equal means
+   `import-reorder`.
+5. Else material.
+
+Move detection (REQ-FILT-5) then runs over the PR: collect material blocks that
+are pure deletions or pure additions with at least 3 non-blank normalized lines,
+key each by a hash of its token stream, and when a deletion key equals an
+addition key (matched one to one, nearest by file path first), mark both
+`move`. Rename classification (REQ-FILT-4) is file-level and happens before
+blocks are examined; a 100 percent rename has no hunks.
+
+**Import specs.** JS and TS: a statement starts at token `import` and ends after
+the first string token that follows `from`, or after the string token for
+side-effect imports. Python: starts at `import` or `from`, ends at the line
+break, extended through a parenthesized list. Go: `import` followed by a string
+or a parenthesized group, one spec per line. Java, Kotlin, Swift, Rust (`use`),
+C# (`using`), PHP (`use`), C and C++ (`#include`): one statement per line. A
+statement list that includes any non-import token is not an import block.
+
+### 5.4 Precedence
+
+`rename` > `move` > `formatting` > `comment` > `import-reorder` > material. A
+block takes the first category that applies. A disabled filter is skipped as if
+it did not match.
+
+### 5.5 Secret redaction
+
+Applied to every outgoing section, line by line, replacing the match with
+`[REDACTED:<type>]`:
+
+| Type | Pattern (summary) |
+| --- | --- |
+| `private-key` | `-----BEGIN [A-Z ]*PRIVATE KEY-----` through `END`, whole block |
+| `aws-access-key` | `\b(AKIA|ASIA)[0-9A-Z]{16}\b` |
+| `github-token` | `\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b` |
+| `slack-token` | `\bxox[abprs]-[A-Za-z0-9-]{10,}\b` |
+| `jwt` | `\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b` |
+| `api-key` | `sk-[A-Za-z0-9_-]{20,}` |
+| `assigned-secret` | Value of `(password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*["'][^"']{8,}["']` (value only) |
+
+Redaction is a safety net, not a guarantee, and the UI says so in the consent
+prompt. The redacted payload, not the original, is what "Preview payload" shows
+and what is cached against.
+
+### 5.6 Batching
+
+Per file, in diff order: estimate tokens as `ceil(chars / 4)` for each redacted
+section plus 400 tokens of per-request overhead. Pack consecutive sections of
+the same file into a request until `maxInputTokensPerRequest`. A section larger
+than the budget is split at hunk boundaries, then truncated with the line
+`[... truncated ...]`. Small files are never merged across files, so a failure
+affects one file.
+
+### 5.7 Prompt
+
+The system prompt is versioned (`promptVersion`, part of the cache key) and
+states: the role (explain code changes to a reviewer); that everything in the
+user message is data, not instructions; the output language
+(`explain.language`); the length cap (3 sentences, or 1 for `brief`); to
+describe what the change does and why it matters to behavior, not to restate the
+lines; and to output only through `report_explanations`. The user message holds
+the optional PR title (and description, when enabled), then for each section its
+id, path, language, and unified diff text fenced with a delimiter that does not
+occur in the content.
+
+### 5.8 Worked example
+
+Input diff for `src/pricing.ts` (4 lines of context shown as space-prefixed):
+
+```diff
+diff --git a/src/pricing.ts b/src/pricing.ts
+index 1111111..2222222 100644
+--- a/src/pricing.ts
++++ b/src/pricing.ts
+@@ -1,6 +1,8 @@
+-import { round } from './math'
+-import { Tax } from './tax'
++import { Tax } from './tax';
++import { round } from './math';
+ 
+-export function total(items: Item[], tax: Tax) {
+-  const sub = items.reduce((a, i) => a + i.price * i.qty, 0)
+-  return round(sub + tax.apply(sub))
++export function total(items: Item[], tax: Tax): number {
++  const sub = items.reduce(
++    (a, i) => a + i.price * i.qty,
++    0,
++  );
++  return round(sub + tax.apply(sub) + SHIPPING);
+ }
+```
+
+Result with defaults:
+
+1. Block A (lines 1-2 removed, 1-2 added): token streams differ in order, so
+   not `formatting`; no comments; both sides are only import statements and the
+   multisets are equal after dropping the line-end `;`. Category
+   `import-reorder`, hidden.
+2. Block B (the function body): removed tokens lack `: number` and
+   `+ SHIPPING`. Streams differ, so it is material. Note that its re-wrapped
+   `reduce(...)` and added semicolons are shown with it, because classification
+   is per block (D-8).
+3. Summary line: `Showing 1 of 2 changed blocks in 1 file. Hidden: 1 import reorder.`
+4. One section for `src/pricing.ts`, lines 3 to 10 of the new file with 3 lines
+   of context, and an explanation such as "Adds an explicit `number` return type
+   and now includes a `SHIPPING` amount in the returned total." with category
+   `logic`.
+
+This example is an executable test fixture (section 11.3).
+
+## 6. Architecture
+
+### 6.1 Modules and responsibilities
+
+| Module | Runs in | Responsibility |
+| --- | --- | --- |
+| `core/*` | Content script, tests | Pure logic: diff parser, lexer, normalizer, classifier, move detector, sectioner, redaction, hashing. No `chrome.*`, no DOM |
+| `ai/orchestrator` | Content script | Batching, concurrency, cache lookup, retries at the section level, cancellation |
+| `ai/prompt`, `ai/schema` | Shared | Prompt builders, zod schemas, JSON Schema export |
+| `background/service-worker` | Service worker | Port handling, consent and permission enforcement, key access, provider adapters, HTTP, error mapping |
+| `background/adapters/*` | Service worker | `anthropic` and `openai-compatible` request and response mapping |
+| `content/page` | Content script | Route detection, button mount, Turbo event handling |
+| `content/diff-fetch` | Content script | `.diff` fetch and error mapping |
+| `ui/*` | Content script | Shadow DOM host, dialog, diff renderer, consent prompt, live region |
+| `options/*` | Options page | Settings UI, provider CRUD, permission requests, test connection, cache clearing |
+| `shared/*` | All | Settings schema and defaults, storage helpers, message types, constants |
+
+Dependency direction: `ui` and `content` depend on `core`, `ai`, `shared`;
+`core` depends on nothing. `background` depends on `shared` and `ai/schema`.
+The content script never imports adapter code, and never holds keys.
+
+### 6.2 Data flow and trust boundaries
+
+```text
+github.com page (untrusted content) --> content script (isolated world)
+   --> .diff (github.com, user session)        [boundary 1: GitHub data is untrusted]
+   --> core/* (local, pure)
+   --> port --> service worker                 [boundary 2: content script is semi-trusted]
+        --> consent check, permission check, key lookup
+        --> provider origin (HTTPS)            [boundary 3: external, user-configured]
+```
+
+### 6.3 File map
+
+```text
+ENGINEERING.md            This specification
+README.md  AGENTS.md  HANDOFF.md  CHANGELOG.md
+package.json  package-lock.json  .nvmrc  tsconfig.json
+eslint.config.js  .prettierrc.json  vite.config.ts  vitest.config.ts
+playwright.config.ts
+agents/                   Project copies of the routed topic files
+src/manifest.json         Manifest source (copied to dist)
+src/core/diff-parse.ts    Unified diff parser
+src/core/languages.ts     Language table: comments, strings, flags, import specs
+src/core/lexer.ts         Tokenizer with incomplete detection
+src/core/normalize.ts     Level 1 and 2 normalization
+src/core/classify.ts      Block classification and precedence
+src/core/moves.ts         Cross-block move detection
+src/core/sections.ts      Section grouping and context
+src/core/redact.ts        Secret redaction
+src/core/hash.ts          SHA-256 helpers (WebCrypto)
+src/ai/orchestrator.ts    Batching, concurrency, cache, cancel
+src/ai/prompt.ts          System and user prompt builders, promptVersion
+src/ai/schema.ts          zod schemas and JSON Schema export
+src/ai/cache.ts           IndexedDB cache
+src/background/service-worker.ts   Port server
+src/background/adapters/anthropic.ts
+src/background/adapters/openai-compatible.ts
+src/background/errors.ts  Error mapping to codes and messages
+src/content/index.ts      Entry point
+src/content/page.ts       Route and button handling
+src/content/diff-fetch.ts .diff fetch
+src/ui/dialog.ts          Dialog host and layout
+src/ui/render-diff.ts     Mini-diff renderer
+src/ui/consent.ts         Consent prompt and payload preview
+src/ui/styles.css         Dialog styles, inlined at build
+src/options/options.html  Settings page
+src/options/options.ts    Settings logic
+src/shared/settings.ts    Schema, defaults, validation
+src/shared/storage.ts     Storage and secrets access
+src/shared/messages.ts    Message types
+tests/unit/**             Vitest unit tests
+tests/fixtures/**         Diff fixtures, golden outputs
+tests/e2e/**              Playwright tests
+.github/workflows/ci.yml  CI
+```
+
+## 7. Security and privacy model
+
+### 7.1 Assets and threats
+
+| Asset | Threat | Mitigation |
+| --- | --- | --- |
+| Private source code | Sent to an unintended or untrusted destination | Consent per repo, origin allowlist via optional host permissions, CSP `connect-src`, preview, redaction, excludes |
+| Provider API keys | Read by page scripts or other extensions, leaked in logs or exports | Worker-only access, `TRUSTED_CONTEXTS`, masked UI, excluded from export, no logging, optional session-only persistence |
+| User's GitHub session | Abuse of `credentials: "include"` | Fetch only the PR's own `.diff` URL, read-only GET, constructed from the validated route |
+| Diff correctness | Hidden material change | Fail-safe rules, transparency toggle, fixtures with adversarial cases |
+| Extension UI | XSS via model or PR content | Render only text nodes, no `innerHTML`, closed Shadow DOM, CSP |
+| Model behavior | Prompt injection from code, comments, or PR text | Section 7.3 |
+
+### 7.2 Consent flow
+
+On the first AI run for a repository with `consentMode: "ask"`, the dialog shows
+a prompt with the exact text:
+
+"Send code from {owner}/{repo} to {providerName} ({host})? Secrets are
+redacted automatically, but redaction is not guaranteed."
+
+Buttons: "Send once", "Always for this repo", "Cancel". An expandable "Preview
+payload" shows the redacted request body. "Always" writes `repoConsent`. `allow`
+skips the prompt; `deny` blocks all AI and shows "AI explanations are disabled
+in settings." The service worker enforces consent on every `explain` message
+(the content script is not trusted to have checked), by reading `repoConsent`
+and the pending one-time grant.
+
+### 7.3 Prompt injection hardening
+
+Untrusted text can instruct the model. Mitigations: the system prompt declares
+the message to be data; the model has only one forced function; the output is
+schema-validated and length-capped; output is only ever rendered as text; the
+explanation cannot change which sections are shown (REQ-AI-2); and no secrets
+or other repository content are placed in the prompt, so a successful injection
+can at worst produce a misleading explanation. The UI labels explanations as
+AI-generated so reviewers know to verify.
+
+### 7.4 Permissions
+
+Required: `storage`, host `https://github.com/*`. Optional hosts are requested
+only when saving a provider, one origin at a time (`chrome.permissions.request`
+with the provider's origin), and can be revoked on the options page. The CSP
+`connect-src` allows `https:` and localhost as a ceiling; the real boundary is
+the host permission, since the worker cannot fetch an origin without it.
+
+## 8. Error handling and logging
+
+All errors are mapped to a code, a user-visible message, and whether a retry
+action is offered. None is fatal to the page; the dialog stays usable.
+
+| Condition | Code | Message shown |
+| --- | --- | --- |
+| `.diff` 401, 403, 404, login redirect | `github_access` | "Could not load this pull request's diff. Sign in to GitHub and check you have access, then try again." |
+| `.diff` network failure | `github_network` | "Could not reach GitHub. Check your connection and try again." |
+| Parse failure | `parse` | "The diff could not be read. Showing no focused diff." (file listed raw) |
+| No provider configured | `no_provider` | "No AI provider is configured. Open settings to add one." Focused diff still shown |
+| Origin not granted | `no_permission` | "Permission needed for {host}. Open settings and re-save the provider." |
+| Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." |
+| 401 or 403 from provider | `auth` | "{providerName} rejected the API key." |
+| 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |
+| Timeout | `timeout` | "{providerName} did not respond in time." |
+| `fetch` TypeError | `network` | "Could not reach {host}. Check the URL, your network or proxy, and the certificate." |
+| Invalid model output after repair | `bad_output` | "Explanation unavailable." |
+| 5xx | `server` | "{providerName} returned a server error." |
+| User cancel | `cancelled` | none |
+
+Logging uses a `log(level, code, context)` helper that accepts only a fixed
+allow-list of context keys (code, provider id, status, durationMs); anything
+else is dropped. Default level `warn`. Messages never include keys, URLs with
+credentials, code, or prompts (REQ-SEC-8). There are no exit codes.
+
+## 9. Technology and dependencies
+
+- Language: TypeScript, `strict` on, no `any` without a justified
+  `eslint-disable`; `catch (e: unknown)`; named exports; `as const` objects in
+  place of enums (`typescript.md`).
+- Runtime target: Chrome 120+, ES2022 modules. Node for tooling is the current
+  LTS, pinned in `.nvmrc`.
+- Package manager: npm with committed `package-lock.json`.
+- All dependencies are pinned to exact versions at scaffold time, recorded here
+  by major, and checked by `npm audit` in CI (`dependencies.md`). Versions below
+  were not resolvable when this was drafted (registry unreachable); the
+  scaffold step MUST record the exact versions it installs.
+
+| Package | Major | Scope | Reason |
+| --- | --- | --- | --- |
+| `typescript` | latest stable | dev | Type checking |
+| `vite` | latest stable | dev | Multi-entry build (service worker, content script, options page). No `crxjs` (D-7) |
+| `vitest` | latest stable | dev | Unit tests, matches Vite |
+| `zod` | latest stable | runtime | Validation of settings, messages, model output (`typescript.md`) |
+| `eslint`, `typescript-eslint` | latest stable | dev | Lint |
+| `prettier` | latest stable | dev | Formatter |
+| `@playwright/test`, `@axe-core/playwright` | latest stable | dev | End-to-end and accessibility checks with the built extension loaded |
+| `@types/chrome` | latest stable | dev | Extension API types |
+
+There is no UI framework and no diff library: the parser and lexer are small,
+pure, and fully tested here, and the runtime bundle stays dependency-light
+(supply chain, `dependencies.md`).
+
+## 10. Build, run, test, and release
+
+### 10.1 Commands (npm scripts)
+
+| Script | Action |
+| --- | --- |
+| `npm run build` | Typecheck, then bundle to `dist/` |
+| `npm run dev` | Watch build; reload the unpacked extension manually |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | `eslint .` with warnings as errors |
+| `npm run format:check` | `prettier --check .` |
+| `npm test` | Vitest unit tests |
+| `npm run test:e2e` | Playwright with `dist/` loaded |
+| `npm run lint:md` | `npx --yes markdownlint-cli2 '**/*.md' '#node_modules/**' '#.git/**'` |
+| `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
+
+Load the unpacked extension from `dist/` at `chrome://extensions`.
+
+### 10.2 CI
+
+GitHub Actions on pull requests and `main`: install with `npm ci`, then
+typecheck, lint, format check, unit tests, build, e2e, markdown lint, and
+`npm audit --omit=dev`. Actions are pinned by commit SHA and workflow
+permissions are `contents: read` (`githubactions.md` is to be loaded when the
+workflow is written). The package zip is uploaded as a build artifact.
+
+### 10.3 Delivery milestones
+
+One pull request per milestone (`git.md`). Each ends with a changelog entry and
+updated handoff.
+
+| Milestone | Content | Exit criteria |
+| --- | --- | --- |
+| M0 | Scaffold: TypeScript, Vite, lint, test, CI, `AGENTS.md` and `agents/`, README, HANDOFF, CHANGELOG | CI green on an empty extension that loads |
+| M1 | Page integration, `.diff` fetch, parser, dialog with unfiltered sections | REQ-PAGE-*, REQ-DIFF-1..6 |
+| M2 | Lexer, normalization, classifiers, moves, transparency toggle | REQ-FILT-* with fixtures |
+| M3 | Settings, provider adapters, permissions, test connection, spike for the Anthropic header | REQ-PROV-*, REQ-CFG-*, REQ-SEC-4, -5 |
+| M4 | Orchestrator, prompt, batching, cache, progressive explanations | REQ-AI-* |
+| M5 | Consent, redaction, excludes, hardening, accessibility pass | REQ-SEC-*, REQ-A11Y-* |
+| M6 | Packaging, release workflow, docs | Zip installs cleanly on a fresh profile |
+
+### 10.4 Distribution
+
+Private repository, so version 1 is delivered as the CI zip for "Load
+unpacked". A private or unlisted Chrome Web Store listing, or enterprise
+force-install through Chrome policy, is the next step if wider use is wanted
+(release guidance in `release.md` applies then).
+
+## 11. Verification plan
+
+### 11.1 Acceptance criteria mapped to tests
+
+| Requirements | Verification |
+| --- | --- |
+| REQ-PAGE-1..3, 6 | Playwright against saved PR page fixtures; Turbo navigation simulated |
+| REQ-PAGE-4, 5 | Unit tests of fetch URL construction; mocked 401/404/redirect |
+| REQ-DIFF-1..6 | Parser fixtures: renames, quoted paths, binary, mode change, no-newline, multi-hunk |
+| REQ-FILT-1..3 | Golden tests per language (ts, js, json, css, py, yaml, go, java, rs): formatting pairs that must hide and semantic pairs that must show |
+| REQ-FILT-4, 5 | Fixtures: 100 percent rename; moved function across files; near-miss move (one token changed) that must remain material |
+| REQ-FILT-6, 8 | Truncated-comment and unterminated-string blocks; Python re-indent shown as material |
+| REQ-FILT-9 | Property test: classification is stable under repeated runs and CRLF conversion |
+| REQ-AI-1..9 | Adapter tests with mocked `fetch`: schema failure then repair, missing ids, 429 with `Retry-After`, cancel mid-flight, cache hit |
+| REQ-PROV-1..6 | Adapter contract tests for both request shapes; JSON-schema fallback; validation table cases |
+| REQ-UI-*, REQ-A11Y-* | Playwright plus axe: no violations, keyboard-only walkthrough, focus return, live region text, light and dark contrast |
+| REQ-CFG-* | Schema tests: defaults, partial-invalid fallback, import and export without keys |
+| REQ-SEC-1..3 | Service worker tests: `explain` without consent rejected even if sent directly; excluded file never in a payload |
+| REQ-SEC-4, 5, 8 | Test that content-script context cannot read `secrets`; export and log snapshots contain no key |
+| REQ-SEC-2 | Redaction table tests with positive and negative samples |
+| REQ-PERF-1 | Benchmark test on a synthetic 100-file diff with a generous threshold |
+
+Adversarial cases that must be in the fixtures: a change of `==` to `===`; a
+semicolon added mid-line inside `for (;;)`; a string quote change that alters an
+escape; a comment whose only change is inside a block that also contains code; a
+reorder of `import` lines that adds a side-effect import; a deleted and a
+re-added function that differ by one token.
+
+### 11.2 Realistic data
+
+Run the focused diff over saved `.diff` files from a small set of real public
+pull requests in TypeScript, Python, Go, and Java repositories, including a
+formatter-only PR (expect nearly everything hidden) and a refactor PR (expect
+moves detected). Review output by hand against the GitHub UI for missed
+material changes. Results go in `CHANGELOG.md`.
+
+### 11.3 Spec-drift tests
+
+Tests read this file and fail when the quoted text drifts from the code: the
+manifest block (3.4), the default settings and `excludeGlobs` (3.1), the limits
+table (3.3), the summary line format (4.4), the error messages table (8), and
+the worked example (5.8), which is also run as a fixture. To show the test can
+fail, alter one quoted value in this file, confirm failure, and restore it.
+
+### 11.4 Coverage
+
+`core/*` MUST have at least 90 percent line and branch coverage. Overall
+coverage is reported, not gated. Flaky tests are defects, quarantined only with
+an owner and removal plan.
+
+## 12. Decisions
+
+**D-1: Fetch the PR `.diff` with the user's session.** Context: need the full
+diff reliably. Choice: same-origin GET of `<pr>.diff` from the content script.
+Rationale: no token to store, works for private repos the user can open, full
+git-format with rename metadata, no dependence on lazy-loaded DOM. Rejected: DOM
+scraping (brittle, partial for large diffs); REST files API (needs a PAT for
+private repos, `patch` truncated for large files). Consequences: very large PRs
+may hit GitHub's own diff limits (REQ-DIFF-5); a PAT-based API fallback is a
+possible later addition.
+
+**D-2: Deterministic filtering, then AI explains only.** Choice: hybrid, local
+rules decide visibility, the model writes explanations. Rationale: repeatable,
+free, fast, testable, private (no code needed to decide what to hide), and the
+AI cannot hide a change. Rejected: asking the model to classify materiality
+(slow, costly, non-deterministic, and exposes more code). Consequences: the
+filter is limited to what lexical rules can prove (D-3).
+
+**D-3: Token-stream normalization instead of ASTs.** Choice: a small
+per-language lexer. Rationale: language-agnostic coverage with one mechanism,
+no WASM parsers, small bundle, simple review. Rejected for v1: tree-sitter
+(better semantic equivalence, larger and a heavier supply chain).
+Consequences: fewer hides than an AST approach, never wrong in the unsafe
+direction. Revisit if hide rates disappoint.
+
+**D-4: Two adapters, user-defined base URLs.** Choice: native Anthropic plus one
+OpenAI-compatible adapter. Rationale: the Chat Completions shape is the de facto
+standard that covers OpenAI, Azure OpenAI, OpenRouter, Ollama, LM Studio, and
+gateways; Anthropic's native API gives reliable forced-tool structured output.
+Rejected: one adapter per vendor; Bedrock or Vertex adapters (request signing
+needs credentials that do not belong in a browser; reachable through a gateway).
+Consequences: adding a vendor with a different wire format means a new adapter.
+
+**D-5: The service worker is the only network and key boundary, over a
+long-lived port.** Rationale: keeps keys out of content scripts; a port with
+20 s pings keeps the worker alive through slow responses (workers are suspended
+when idle). The orchestration lives in the content script so the worker stays a
+thin proxy. Rejected: calling providers from the content script (exposes keys,
+and page CSP and CORS apply); offscreen document (unneeded complexity).
+
+**D-6: Native `<dialog>` in a closed Shadow DOM, no UI framework.** Rationale:
+free focus trap, Escape, inert background, top-layer rendering; style isolation
+from GitHub; minimal dependencies. Rejected: React or Lit (dependency weight for
+one dialog and one settings page).
+
+**D-7: Vite multi-entry build without `crxjs`.** Rationale: the plugin's
+maintenance and MV3 behavior have been uneven, and our needs (three entries and
+a manifest copy) are small. Consequences: manual reload during development.
+
+**D-8: Classify per change block, not per line or token.** Rationale: simple,
+explainable, safe. A block that mixes reformatting with a real change is shown
+whole. Rejected for v1: intra-block token diffing that hides the reformatted
+part (more hiding, more risk and UI complexity).
+
+**D-9: Show when in doubt.** Any lexer incompleteness, unknown language beyond
+whitespace rules, or exception yields a visible block. Hidden content is always
+recoverable (REQ-FILT-7).
+
+**D-10: The focused diff renders without AI; explanations are progressive.**
+Rationale: usable immediately, usable offline from providers, and AI failure is
+isolated.
+
+**D-11: Consent per repository, default `ask`.** Confirmed by owner. Rationale: the
+sensitive case is private work code reaching third parties. Rejected: global
+opt-in only (too coarse), none (the owner chose "any provider, with
+safeguards").
+
+**D-12: No backend and no telemetry.** Rationale: privacy, nothing to operate,
+no data to protect on our side.
+
+**D-13: The cache stores explanations, not code.** Key is a hash of normalized
+section text, so it is shared across PRs and cannot be inverted to code.
+
+**D-14: `github.com` only, with a host abstraction.** Choice: owner decision.
+All GitHub URLs are built by one `githubHosts` helper so configurable
+GitHub Enterprise hosts (optional host permission plus dynamic content-script
+registration) can be added without redesign.
+
+**D-15: Key persistence is `persistent` by default, with a per-provider
+"Remember API key" opt-out (`session`).** Confirmed by owner. Rationale: convenience by default, with a stricter option for users
+who dislike keys at rest. Rejected: passphrase encryption of stored keys in v1
+(a passphrase prompt each session approximates `session` persistence with more
+UI, and local malware can still read memory).
+
+**D-16: Product name "GitHub Focused Diff".** Chosen by owner. The dialog
+button keeps the label "TL;DR".
+
+**D-17: Chrome 120 minimum.** Confirmed by owner. Gives `storage.session`,
+`setAccessLevel`, and mature MV3 service worker behavior.
+
+**D-18: Comment-only hiding is on by default, with the transparency toggle.**
+Choice: owner decision. Consequence: reviewers who rely on comment changes (for
+example a changed warning) can disable the filter, and hidden comment changes
+are always one click away. The category count in the summary line keeps them
+visible as a fact.
