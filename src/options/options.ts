@@ -361,7 +361,7 @@ function transferSection(): HTMLElement {
     ]),
     h("h2", { id: "cache-h", text: "Explanation cache" }),
     h("p", {
-      text: "Explanations are kept on this device so reopening a pull request makes no repeat request. They hold summaries only, no code.",
+      text: "Explanations are kept on this device so reopening a pull request makes no repeat request. They are model summaries and may include information from the diff; clear them if that matters.",
     }),
     h("div", { class: "actions" }, [clearCache]),
   ]);

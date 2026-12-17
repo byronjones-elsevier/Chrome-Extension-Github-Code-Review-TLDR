@@ -22,6 +22,7 @@ function section(path: string, key: string, text: string): Section {
     fileIndex: 0,
     hunkIndex: 0,
     filePath: path,
+    oldPath: null,
     range: { side: "new", start: 1, end: 2 },
     lines,
     rows: lines.map((line) => ({ kind: "line" as const, line })),
@@ -30,7 +31,10 @@ function section(path: string, key: string, text: string): Section {
 }
 
 const config: ExplainConfig = {
+  providerId: "p1",
   providerKind: "anthropic",
+  providerHost: "api.anthropic.com",
+  maxOutputTokens: 2048,
   model: "m",
   language: "English",
   detail: "standard",
@@ -258,5 +262,142 @@ describe("prompt and schema", () => {
     expect([...parsed.found.keys()]).toEqual(["a"]);
     expect(parsed.found.get("a")?.summary).toBe("one");
     expect(parsed.missing).toEqual(["b", "c"]);
+  });
+});
+
+describe("review fixes", () => {
+  const deps = (): ExplainDeps => ({ explain: goodModel(), cache: memoryCache() });
+
+  it("excludes a renamed file when either path matches (REQ-SEC-3)", async () => {
+    const renamed = { ...section("config.txt", "1", "x"), oldPath: ".env" };
+    const plan = await planExplanations([renamed], config, deps());
+    expect(plan.states.get("1")).toEqual({ kind: "skipped", reason: "excluded" });
+  });
+
+  it("masks a key body whose BEGIN line lies outside the section", async () => {
+    const body = { kind: "add" as const, text: "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", newNo: 2 };
+    const s = section("a.ts", "1", "unused");
+    s.lines = [body];
+    const redacted = new WeakMap([[body, ""]]);
+    const plan = await planExplanations([s], config, deps(), redacted);
+    expect(plan.batches[0]?.items[0]?.diff).not.toContain("MIIEvQ");
+  });
+
+  it("redacts the pull request title like the code", async () => {
+    const d = { explain: vi.fn(goodModel()), cache: memoryCache() };
+    const cfg = { ...config, title: `Rotate sk-${"t".repeat(30)}` };
+    await run(await planExplanations([section("a.ts", "1", "x")], cfg, d), d, undefined, cfg);
+    const user = vi.mocked(d.explain).mock.calls[0]![0].user;
+    expect(user).toContain("[REDACTED:api-key]");
+    expect(user).not.toContain("tttttttt");
+  });
+
+  it("caps sections per request by the output budget", async () => {
+    const sections = Array.from({ length: 25 }, (_, i) => section("a.ts", String(i), `v${i}`));
+    const plan = await planExplanations(sections, { ...config, maxOutputTokens: 2048 }, deps());
+    expect(Math.max(...plan.batches.map((b) => b.items.length))).toBe(9);
+    expect(plan.batches.length).toBe(3);
+  });
+
+  it("counts the whole prompt, so the worker's size cap is never exceeded", async () => {
+    const sections = Array.from({ length: 200 }, (_, i) =>
+      section(`dir/file${i}.ts`, String(i), "y".repeat(450)),
+    );
+    const d = { explain: vi.fn(goodModel()), cache: memoryCache() };
+    const plan = await planExplanations(sections, { ...config, concurrency: 8 }, d);
+    await run(plan, d);
+    const limit = (config.maxInputTokensPerRequest + 2000) * 4;
+    for (const [request] of vi.mocked(d.explain).mock.calls) {
+      expect(request.user.length).toBeLessThanOrEqual(limit);
+      expect(Math.ceil((request.user.length + request.system.length) / 4)).toBeLessThanOrEqual(
+        config.maxInputTokensPerRequest,
+      );
+    }
+  });
+
+  it("includes the provider identity and sent text in the cache key", async () => {
+    const d = deps();
+    const base = await planExplanations([section("a.ts", "1", "x")], config, d);
+    await run(base, d);
+    const other = await planExplanations(
+      [section("a.ts", "1", "x")],
+      { ...config, providerId: "p2", providerHost: "other.example" },
+      d,
+    );
+    expect(other.estimate.requests).toBe(1);
+    const otherPath = await planExplanations([section("b.py", "1", "x")], config, d);
+    expect(otherPath.estimate.requests).toBe(1);
+    const same = await planExplanations([section("a.ts", "1", "x")], config, d);
+    expect(same.estimate.requests).toBe(0);
+  });
+
+  it("repairs once after malformed output, then stops", async () => {
+    let calls = 0;
+    const d: ExplainDeps = {
+      cache: memoryCache(),
+      explain: (request, signal) => {
+        calls += 1;
+        return calls === 1
+          ? Promise.resolve({
+              ok: false,
+              error: { code: "bad_output", message: "Explanation unavailable." },
+            })
+          : goodModel()(request, signal);
+      },
+    };
+    const seen = await run(await planExplanations([section("a.ts", "1", "x")], config, d), d);
+    expect(seen.get("1")?.kind).toBe("done");
+    expect(calls).toBe(2);
+    const always: ExplainDeps = {
+      cache: memoryCache(),
+      explain: vi.fn(() =>
+        Promise.resolve<ExplainReply>({
+          ok: false,
+          error: { code: "bad_output", message: "Explanation unavailable." },
+        }),
+      ),
+    };
+    await run(await planExplanations([section("a.ts", "1", "x")], config, always), always);
+    expect(always.explain).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops sending after a provider-wide failure and marks the rest", async () => {
+    const d: ExplainDeps = {
+      cache: memoryCache(),
+      explain: vi.fn(() =>
+        Promise.resolve<ExplainReply>({
+          ok: false,
+          error: { code: "auth", message: "Claude rejected the API key." },
+        }),
+      ),
+    };
+    const sections = Array.from({ length: 6 }, (_, i) => section(`f${i}.ts`, String(i), `v${i}`));
+    const plan = await planExplanations(sections, { ...config, concurrency: 1 }, d);
+    const seen = await run(plan, d, undefined, { ...config, concurrency: 1 });
+    expect(d.explain).toHaveBeenCalledTimes(1);
+    expect([...seen.values()].every((s) => s.kind === "failed")).toBe(true);
+    expect(seen.size).toBe(6);
+  });
+
+  it("does not stop the run for a bad_request on one batch", async () => {
+    let calls = 0;
+    const d: ExplainDeps = {
+      cache: memoryCache(),
+      explain: (request, signal) => {
+        calls += 1;
+        return calls === 1
+          ? Promise.resolve({ ok: false, error: { code: "bad_request", message: "no" } })
+          : goodModel()(request, signal);
+      },
+    };
+    const sections = [section("a.ts", "1", "x"), section("b.ts", "2", "y")];
+    const seen = await run(
+      await planExplanations(sections, { ...config, concurrency: 1 }, d),
+      d,
+      undefined,
+      { ...config, concurrency: 1 },
+    );
+    expect(seen.get("1")?.kind).toBe("failed");
+    expect(seen.get("2")?.kind).toBe("done");
   });
 });

@@ -253,6 +253,7 @@ test("the dialog shows the active provider and switches it (REQ-PROV-6)", async 
   const page = await context.newPage();
   await page.goto("https://github.com/octo/repo/pull/8/files");
   await page.getByRole("button", { name: /TL;DR/ }).click();
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished");
   const select = page.getByLabel("AI provider");
   await expect(select).toContainText("Second");
   await select.selectOption({ label: "Second (test-model)" });
@@ -328,6 +329,20 @@ test("has no accessibility violations in the dialog with explanations (REQ-A11Y-
   await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
+});
+
+test("keeps explanations when hidden changes are shown", async () => {
+  await signIn();
+  await allowSending();
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/files");
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  const before = await page.locator(".explain-text").count();
+  expect(before).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Show hidden changes" }).click();
+  await expect(page.locator(".explain-text").first()).toBeVisible();
+  expect(await page.locator(".explain-text").count()).toBeGreaterThanOrEqual(before);
 });
 
 test("sends nothing while consent is 'ask' (REQ-SEC-1)", async () => {

@@ -30,7 +30,14 @@ export function createCache(
   now: () => number = Date.now,
   max = CACHE_MAX_ENTRIES,
 ): ExplanationCache {
-  return {
+  // One operation at a time, so a lookup that touches entries cannot undo a clear.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serialize = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = queue.then(task, task);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+  const raw: ExplanationCache = {
     async get(keys) {
       const found = await store.getMany(keys);
       const touched = new Map<string, Entry>();
@@ -53,6 +60,11 @@ export function createCache(
       if (excess > 0) await store.deleteMany(await store.oldest(excess));
     },
     clear: () => store.clear(),
+  };
+  return {
+    get: (keys) => serialize(() => raw.get(keys)),
+    put: (entries) => serialize(() => raw.put(entries)),
+    clear: () => serialize(() => raw.clear()),
   };
 }
 

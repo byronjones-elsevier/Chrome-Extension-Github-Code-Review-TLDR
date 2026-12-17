@@ -7,11 +7,20 @@ import { DEFAULT_PAGE_SETTINGS, type PageSettings } from "../shared/page-setting
  * on any failure the defaults apply so the dialog still works.
  */
 export async function requestPageSettings(): Promise<PageSettings> {
+  return (await loadPageSettings()) ?? DEFAULT_PAGE_SETTINGS;
+}
+
+/**
+ * The settings as the worker holds them, or null when they could not be loaded.
+ * Anything that sends code must use this, never the display defaults, so a
+ * failed load cannot drop the owner's excludes or title choice.
+ */
+export async function loadPageSettings(): Promise<PageSettings | null> {
   try {
     const response = (await chrome.runtime.sendMessage({ type: "settings" })) as
       SettingsResponse | undefined;
-    return response?.ok === true ? response.settings : DEFAULT_PAGE_SETTINGS;
+    return response?.ok === true ? response.settings : null;
   } catch {
-    return DEFAULT_PAGE_SETTINGS;
+    return null;
   }
 }

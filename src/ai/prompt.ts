@@ -51,6 +51,15 @@ export function languageOf(path: string): string | undefined {
   return dot < 0 ? undefined : LANGUAGES[name.slice(dot + 1).toLowerCase()];
 }
 
+/**
+ * Characters a section adds to the user message beyond its path and diff: the
+ * id, labels, language, and two fences. Deliberately generous, so packing by
+ * this estimate never exceeds the real prompt.
+ */
+export const FRAGMENT_FIXED_CHARS = 200;
+/** Allowance for the repair note, title label, and separators. */
+export const FRAMING_CHARS = 300;
+
 export function buildSystemPrompt(options: PromptOptions): string {
   const length = options.detail === "brief" ? "one sentence" : "at most three sentences";
   return [

@@ -9,9 +9,9 @@ import type { PullRoute } from "../shared/route";
 import { cacheClient } from "./cache-client";
 import { createLlmClient } from "./llm-client";
 import { requestProviders } from "./providers-client";
-import { requestPageSettings } from "./settings-client";
+import { loadPageSettings } from "./settings-client";
 
-/** Builds the controller for the active provider, or null when none is set up. */
+/** Builds the controller for the active provider, or null when none is set up. Throws when the settings cannot be loaded. */
 export async function createExplainController(
   route: PullRoute,
   title: string,
@@ -19,10 +19,15 @@ export async function createExplainController(
   const providers = await requestProviders();
   const active = providers?.active;
   if (active === null || active === undefined) return null;
-  const settings = await requestPageSettings();
+  // Code is only ever sent under the owner's real privacy settings, never display defaults.
+  const settings = await loadPageSettings();
+  if (settings === null) throw new Error("settings unavailable");
   const config: ExplainConfig = {
+    providerId: active.id,
     providerKind: active.kind,
+    providerHost: active.host,
     model: active.model,
+    maxOutputTokens: active.maxOutputTokens,
     language: settings.explain.language,
     detail: settings.explain.detail,
     redactSecrets: settings.privacy.redactSecrets,
@@ -37,7 +42,7 @@ export async function createExplainController(
   return {
     label: `${active.name} (${active.model})`,
     confirmAboveTokens: settings.privacy.confirmAboveTokens,
-    plan: (sections) => planExplanations(sections, config, deps),
+    plan: (sections, redacted) => planExplanations(sections, config, deps, redacted),
     run: (plan, signal, events) => runPlan(plan, config, deps, events, signal),
     close: client.close,
   };

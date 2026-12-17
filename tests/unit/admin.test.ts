@@ -73,11 +73,21 @@ describe("page messages", () => {
       active: {
         id: "p1",
         kind: "anthropic",
+        maxOutputTokens: 2048,
         name: "Claude",
         model: "m",
         host: "api.anthropic.com",
       },
-      all: [{ id: "p1", kind: "anthropic", name: "Claude", model: "m", host: "api.anthropic.com" }],
+      all: [
+        {
+          id: "p1",
+          kind: "anthropic",
+          maxOutputTokens: 2048,
+          name: "Claude",
+          model: "m",
+          host: "api.anthropic.com",
+        },
+      ],
     });
   });
 

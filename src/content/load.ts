@@ -2,6 +2,7 @@ import { analyze } from "../core/analyze";
 import type { Section } from "../core/blocks";
 import { parseDiff } from "../core/diff-parse";
 import { sha256Hex } from "../core/hash";
+import { redactHunks } from "../core/redact";
 import { diffError } from "../shared/errors";
 import { MAX_FILES } from "../shared/constants";
 import type { PullRoute } from "../shared/route";
@@ -33,7 +34,7 @@ export async function loadFocusedDiff(route: PullRoute, signal: AbortSignal): Pr
       const side = section.range.side === "new" ? "R" : "L";
       return `${base}#diff-${hashes.get(section.filePath) ?? ""}${side}${section.range.start}`;
     };
-    const result: LoadResult = { ok: true, analysis, hrefFor };
+    const result: LoadResult = { ok: true, analysis, hrefFor, redacted: redactHunks(parsed.files) };
     if (response.truncated) {
       result.notice = `Diff too large; showing the first ${parsed.files.length} files.`;
     } else if (parsed.skipped.length > 0) {

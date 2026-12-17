@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isExcluded } from "../../src/core/glob";
-import { redactLines } from "../../src/core/redact";
+import { redactHunks, redactLines } from "../../src/core/redact";
 import { DEFAULT_EXCLUDE_GLOBS } from "../../src/shared/exclude-globs";
 
 describe("redactLines (section 5.5)", () => {
@@ -20,6 +20,27 @@ describe("redactLines (section 5.5)", () => {
       'password: "[REDACTED:assigned-secret]"',
     ]);
     expect(redactLines(["const token = 'short'"])).toEqual(["const token = 'short'"]);
+  });
+
+  it("redacts a quoted property name in JSON", () => {
+    expect(redactLines(['  "password": "hunter2hunter2",'])).toEqual([
+      '  "password": "[REDACTED:assigned-secret]",',
+    ]);
+  });
+
+  it("masks a key body across a whole hunk even when a section starts inside it", () => {
+    const lines = ["-----BEGIN PRIVATE KEY-----", "MIIEvQ", "-----END PRIVATE KEY-----"].map(
+      (text) => ({ kind: "add" as const, text, newNo: 1 }),
+    );
+    const redacted = redactHunks([
+      {
+        oldPath: null,
+        newPath: "k.txt",
+        status: "added",
+        hunks: [{ oldStart: 0, newStart: 1, lines }],
+      },
+    ]);
+    expect(lines.map((line) => redacted.get(line))).toEqual(["[REDACTED:private-key]", "", ""]);
   });
 
   it("keeps the first marker when a secret sits in an assignment", () => {

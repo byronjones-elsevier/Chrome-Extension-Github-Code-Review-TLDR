@@ -1,3 +1,5 @@
+import type { DiffLine, FileDiff } from "./diff-parse";
+
 /** Secret redaction applied to every outgoing line (ENGINEERING.md section 5.5). A safety net, not a guarantee. */
 
 const BEGIN_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
@@ -12,7 +14,7 @@ const SIMPLE: readonly (readonly [string, RegExp])[] = [
 ];
 
 const ASSIGNED =
-  /((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*["'])([^"']{8,})(["'])/gi;
+  /((?:password|passwd|secret|token|api[_-]?key|authorization)["']?\s*[:=]\s*["'])([^"']{8,})(["'])/gi;
 
 function redactLine(line: string): string {
   let result = line;
@@ -39,4 +41,20 @@ export function redactLines(lines: readonly string[]): string[] {
     }
     return redactLine(line);
   });
+}
+
+/**
+ * Redacts every hunk of a parsed diff in order, so a private-key block that
+ * starts outside a displayed section is still masked inside it. Keyed by the
+ * line objects that sections reuse.
+ */
+export function redactHunks(files: readonly FileDiff[]): WeakMap<DiffLine, string> {
+  const redacted = new WeakMap<DiffLine, string>();
+  for (const file of files) {
+    for (const hunk of file.hunks) {
+      const lines = redactLines(hunk.lines.map((line) => line.text));
+      hunk.lines.forEach((line, index) => redacted.set(line, lines[index] ?? ""));
+    }
+  }
+  return redacted;
 }

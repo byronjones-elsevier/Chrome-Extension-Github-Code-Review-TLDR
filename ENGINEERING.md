@@ -622,8 +622,10 @@ IndexedDB database `focused-diff-cache`, store `explanations`, held by the
 service worker in the extension's own origin (so the options page can clear it
 and page scripts cannot read it; the content script reaches it through the
 `cacheGet` and `cachePut` messages), key
-`sha256(providerKind | model | promptVersion | explainLanguage | detail | section normalized text)`.
-Value: `{summary, category, createdAt}`. It stores no code. Cap 20 MB or 5,000
+`sha256(providerId | providerKind | providerHost | model | promptVersion | explainLanguage | detail | path | sent text)`,
+where sent text is the redacted, possibly truncated text of the section.
+Value: `{summary, category}`. It stores model summaries, which may quote or
+paraphrase the diff, and never the diff itself. Cap 20 MB or 5,000
 entries, least recently used evicted. "Clear cache" on the options page. The
 cache key excludes PR identity on purpose: identical normalized changes reuse
 explanations across PRs and head SHAs.
@@ -776,20 +778,27 @@ Applied to every outgoing section, line by line, replacing the match with
 | `slack-token` | `\bxox[abprs]-[A-Za-z0-9-]{10,}\b` |
 | `jwt` | `\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b` |
 | `api-key` | `sk-[A-Za-z0-9_-]{20,}` |
-| `assigned-secret` | Value of `(password\|passwd\|secret\|token\|api[_-]?key\|authorization)\s*[:=]\s*["'][^"']{8,}["']` (value only) |
+| `assigned-secret` | Value of `(password\|passwd\|secret\|token\|api[_-]?key\|authorization)["']?\s*[:=]\s*["'][^"']{8,}["']` (value only; the property name may be quoted, as in JSON; a value already redacted keeps its first label) |
 
-Redaction is a safety net, not a guarantee, and the UI says so in the consent
-prompt. The redacted payload, not the original, is what "Preview payload" shows
+Redaction runs over every hunk of the parsed diff in order before sections are
+cut, so a private-key block that begins outside a displayed section is still
+masked inside it. The pull request title is redacted the same way. Redaction is
+a safety net, not a guarantee, and the UI says so in the consent prompt. The redacted payload, not the original, is what "Preview payload" shows
 and what is cached against.
 
 ### 5.6 Batching
 
-Per file, in diff order: estimate tokens as `ceil(chars / 4)` for each redacted
-section plus 400 tokens of per-request overhead. Pack consecutive sections of
-the same file into a request until `maxInputTokensPerRequest`. A section larger
-than the budget is split at hunk boundaries, then truncated with the line
-`[... truncated ...]`. Small files are never merged across files, so a failure
-affects one file.
+Per file, in diff order: pack consecutive sections of the same file into a
+request while the whole prompt stays within `maxInputTokensPerRequest`
+(estimate `ceil(chars / 4)`), counting the system prompt, the title, a framing
+allowance, and for each section its id, path, labels, fences, and text, and
+while the request asks for no more sections than the provider's output budget
+can answer (`floor(maxOutputTokens / 220)`). A section larger than the budget is
+truncated with the line `[... truncated ...]`. Small files are never merged
+across files, so a failure affects one file. The confirmation estimate uses the
+same counts. After a failure that every request would repeat (`auth`,
+`no_permission`, `no_consent`, `no_provider`), no further requests are sent and
+the unstarted sections show that error.
 
 ### 5.7 Prompt
 

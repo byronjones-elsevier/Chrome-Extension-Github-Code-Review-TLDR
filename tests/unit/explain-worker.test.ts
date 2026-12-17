@@ -303,3 +303,39 @@ describe("explanation cache (REQ-AI-7, section 4.5)", () => {
     expect(await cache.get(["a"])).toEqual({});
   });
 });
+
+describe("cache serialization", () => {
+  it("does not let an earlier lookup undo a clear", async () => {
+    const map = new Map<
+      string,
+      { value: { summary: string; category: "logic" }; lastUsed: number }
+    >();
+    map.set("a", { value: { summary: "x", category: "logic" }, lastUsed: 1 });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const store: EntryStore = {
+      getMany: async (keys) => {
+        const found = new Map(keys.flatMap((k) => (map.has(k) ? [[k, map.get(k)!] as const] : [])));
+        await gate;
+        return found;
+      },
+      putMany: (entries) => {
+        for (const [k, v] of entries) map.set(k, v as never);
+        return Promise.resolve();
+      },
+      count: () => Promise.resolve(map.size),
+      oldest: () => Promise.resolve([]),
+      deleteMany: () => Promise.resolve(),
+      clear: () => {
+        map.clear();
+        return Promise.resolve();
+      },
+    };
+    const cache = createCache(store);
+    const read = cache.get(["a"]);
+    const clear = cache.clear();
+    release();
+    await Promise.all([read, clear]);
+    expect(map.size).toBe(0);
+  });
+});

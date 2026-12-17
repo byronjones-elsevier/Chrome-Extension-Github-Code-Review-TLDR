@@ -72,6 +72,7 @@ function summarize(provider: Provider): ProviderSummary {
   return {
     id: provider.id,
     kind: provider.kind,
+    maxOutputTokens: provider.maxOutputTokens,
     name: provider.name,
     model: provider.model,
     host: new URL(provider.baseUrl).host,

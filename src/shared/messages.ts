@@ -90,6 +90,7 @@ export type AdminMessage = z.infer<typeof adminMessageSchema>;
 export interface ProviderSummary {
   id: string;
   kind: string;
+  maxOutputTokens: number;
   name: string;
   model: string;
   host: string;

@@ -1,14 +1,29 @@
 import type { Section } from "../core/blocks";
 import type { DiffLine } from "../core/diff-parse";
-import { sha256Hex } from "../core/hash";
 import { isExcluded } from "../core/glob";
+import { sha256Hex } from "../core/hash";
 import { redactLines } from "../core/redact";
-import { buildSystemPrompt, buildUserPrompt, PROMPT_VERSION, type PromptItem } from "./prompt";
+import {
+  buildSystemPrompt,
+  buildUserPrompt,
+  FRAGMENT_FIXED_CHARS,
+  FRAMING_CHARS,
+  PROMPT_VERSION,
+  type PromptItem,
+} from "./prompt";
 import { parseExplanations, type ExplanationCategory } from "./schema";
 
-/** Tokens added to every request for the system prompt and framing (section 5.6). */
-export const REQUEST_OVERHEAD_TOKENS = 400;
 const TRUNCATION_MARKER = "[... truncated ...]";
+/** Output tokens one explanation can take (summary, id, category, and JSON framing). */
+const OUTPUT_TOKENS_PER_SECTION = 220;
+/** Failures that will repeat for every request, so the rest of the run stops (section 8). */
+const PROVIDER_WIDE = new Set([
+  "auth",
+  "no_permission",
+  "no_consent",
+  "no_provider",
+  "extension_reloaded",
+]);
 
 export type SectionState =
   | { kind: "pending" }
@@ -36,8 +51,13 @@ export interface ExplainDeps {
 }
 
 export interface ExplainConfig {
+  providerId: string;
   providerKind: string;
+  /** The provider's host, so two endpoints with the same model name never share cached text. */
+  providerHost: string;
   model: string;
+  /** The provider's output cap, which limits how many sections one request may ask for. */
+  maxOutputTokens: number;
   language: string;
   detail: "brief" | "standard";
   redactSecrets: boolean;
@@ -54,8 +74,9 @@ interface Item {
   id: string;
   cacheKey: string;
   path: string;
+  /** The redacted, possibly truncated text that is actually sent. */
   diff: string;
-  tokens: number;
+  chars: number;
 }
 
 interface Batch {
@@ -75,77 +96,118 @@ export interface RunEvents {
   onProgress(done: number, total: number): void;
 }
 
-const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
+/** Redacted text of the lines of a diff, keyed by line object (see `redactHunks`). */
+export type RedactedLines = WeakMap<DiffLine, string>;
 
-function diffText(lines: readonly DiffLine[], redact: boolean): string {
+const tokensOf = (chars: number): number => Math.ceil(chars / 4);
+
+/** The title as it will be sent: redacted like the code when redaction is on. */
+function sentTitle(config: ExplainConfig): string | undefined {
+  if (config.title === undefined || config.title === "") return undefined;
+  return config.redactSecrets ? (redactLines([config.title])[0] ?? "") : config.title;
+}
+
+function diffText(
+  lines: readonly DiffLine[],
+  config: ExplainConfig,
+  redacted: RedactedLines | undefined,
+): string {
   const texts = lines.map((line) => line.text);
-  const safe = redact ? redactLines(texts) : texts;
+  const local = config.redactSecrets ? redactLines(texts) : texts;
   return lines
-    .map(
-      (line, i) => `${line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}${safe[i] ?? ""}`,
-    )
+    .map((line, i) => {
+      const text = config.redactSecrets
+        ? (redacted?.get(line) ?? local[i] ?? "")
+        : (texts[i] ?? "");
+      return `${line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}${text}`;
+    })
     .join("\n");
 }
 
-function truncate(diff: string, maxTokens: number): string {
-  if (estimateTokens(diff) <= maxTokens) return diff;
-  const budget = Math.max(0, maxTokens * 4 - TRUNCATION_MARKER.length - 1);
+function truncate(diff: string, maxChars: number): string {
+  if (diff.length <= maxChars) return diff;
+  const budget = Math.max(0, maxChars - TRUNCATION_MARKER.length - 1);
   const kept = diff.slice(0, budget);
   const cut = kept.lastIndexOf("\n");
   return `${cut > 0 ? kept.slice(0, cut) : kept}\n${TRUNCATION_MARKER}`;
 }
 
-/** Packs consecutive items of one file into requests under the token budget (section 5.6). */
-function pack(items: Item[], maxTokens: number): Batch[] {
-  const batches: Batch[] = [];
-  let current: Batch | null = null;
+const fragmentChars = (path: string, diff: string): number =>
+  FRAGMENT_FIXED_CHARS + path.length + diff.length;
+
+/**
+ * Packs consecutive items of one file into requests. A request holds the whole
+ * prompt (system text, title, framing, and every section's fragment) within the
+ * input budget, and no more sections than the output budget can answer.
+ */
+function pack(items: Item[], baseChars: number, config: ExplainConfig): Batch[] {
+  const maxChars = config.maxInputTokensPerRequest * 4;
+  const perBatch = Math.max(1, Math.floor(config.maxOutputTokens / OUTPUT_TOKENS_PER_SECTION));
+  const groups: { items: Item[]; chars: number }[] = [];
+  let current: { items: Item[]; chars: number } | null = null;
   for (const item of items) {
     const fits =
       current !== null &&
       current.items[0]?.path === item.path &&
-      current.tokens + item.tokens <= maxTokens;
+      current.items.length < perBatch &&
+      current.chars + item.chars <= maxChars;
     if (current !== null && fits) {
       current.items.push(item);
-      current.tokens += item.tokens;
+      current.chars += item.chars;
     } else {
-      current = { items: [item], tokens: REQUEST_OVERHEAD_TOKENS + item.tokens };
-      batches.push(current);
+      current = { items: [item], chars: baseChars + item.chars };
+      groups.push(current);
     }
   }
-  return batches;
+  return groups.map((group) => ({ items: group.items, tokens: tokensOf(group.chars) }));
 }
 
 /**
  * Builds the plan for a set of sections: excluded files are skipped, cached
  * explanations are reused, the run limit is applied, and the rest is batched
- * (REQ-AI-6, REQ-AI-7, REQ-AI-8, REQ-SEC-3).
+ * (REQ-AI-6, REQ-AI-7, REQ-AI-8, REQ-SEC-3). `redacted` carries whole-hunk
+ * redaction so a key block that starts outside a section is still masked.
  */
 export async function planExplanations(
   sections: readonly Section[],
   config: ExplainConfig,
   deps: ExplainDeps,
+  redacted?: RedactedLines,
 ): Promise<ExplainPlan> {
   const states = new Map<string, SectionState>();
   const items: Item[] = [];
-  const itemBudget = Math.max(1, config.maxInputTokensPerRequest - REQUEST_OVERHEAD_TOKENS);
+  const title = sentTitle(config);
+  const baseChars =
+    buildSystemPrompt(config).length + (title === undefined ? 0 : title.length) + FRAMING_CHARS;
   for (const section of sections) {
-    if (isExcluded(section.filePath, config.excludeGlobs)) {
+    const excluded =
+      isExcluded(section.filePath, config.excludeGlobs) ||
+      (section.oldPath !== null && isExcluded(section.oldPath, config.excludeGlobs));
+    if (excluded) {
       states.set(section.key, { kind: "skipped", reason: "excluded" });
       continue;
     }
-    const full = diffText(section.lines, config.redactSecrets);
-    const diff = truncate(full, itemBudget);
+    const full = diffText(section.lines, config, redacted);
+    const room =
+      config.maxInputTokensPerRequest * 4 -
+      baseChars -
+      FRAGMENT_FIXED_CHARS -
+      section.filePath.length;
+    const diff = truncate(full, Math.max(200, room));
     const first = section.blocks[0];
     const id = (await sha256Hex(`${section.filePath}\0${first?.start ?? 0}\0${full}`)).slice(0, 16);
     const cacheKey = await sha256Hex(
       [
+        config.providerId,
         config.providerKind,
+        config.providerHost,
         config.model,
         PROMPT_VERSION,
         config.language,
         config.detail,
-        full,
-      ].join("|"),
+        section.filePath,
+        diff,
+      ].join("\0"),
     );
     items.push({
       key: section.key,
@@ -153,7 +215,7 @@ export async function planExplanations(
       cacheKey,
       path: section.filePath,
       diff,
-      tokens: estimateTokens(diff),
+      chars: fragmentChars(section.filePath, diff),
     });
   }
 
@@ -172,7 +234,7 @@ export async function planExplanations(
     states.set(item.key, { kind: "skipped", reason: "limit" });
   }
   for (const item of run) states.set(item.key, { kind: "pending" });
-  const batches = pack(run, config.maxInputTokensPerRequest);
+  const batches = pack(run, baseChars, config);
   return {
     states,
     batches,
@@ -185,8 +247,9 @@ export async function planExplanations(
 }
 
 /**
- * Runs a plan: bounded concurrency, one repair retry for missing or invalid
- * explanations, results cached as they arrive. Cancelling leaves unfinished
+ * Runs a plan: bounded concurrency, one repair retry for missing, invalid, or
+ * malformed output, results cached as they arrive, and no further requests
+ * after a failure that every request would repeat. Cancelling leaves unfinished
  * sections pending (REQ-AI-5, REQ-AI-6).
  */
 export async function runPlan(
@@ -197,8 +260,10 @@ export async function runPlan(
   signal: AbortSignal,
 ): Promise<void> {
   const system = buildSystemPrompt(config);
+  const title = sentTitle(config);
   const total = plan.estimate.sections;
   let done = 0;
+  let halted: string | undefined;
   const finish = (item: Item, state: SectionState): void => {
     plan.states.set(item.key, state);
     events.onState(item.key, state);
@@ -210,25 +275,25 @@ export async function runPlan(
   };
   events.onProgress(0, total);
 
-  const ask = async (items: Item[], repair: boolean): Promise<ExplainReply> => {
+  const ask = (items: Item[], repair: boolean): Promise<ExplainReply> => {
     const prompt: PromptItem[] = items.map((item) => ({
       id: item.id,
       path: item.path,
       diff: item.diff,
     }));
-    return deps.explain(
-      { system, user: buildUserPrompt(prompt, { title: config.title, repair }) },
-      signal,
-    );
+    return deps.explain({ system, user: buildUserPrompt(prompt, { title, repair }) }, signal);
   };
 
   const runBatch = async (batch: Batch): Promise<void> => {
     let remaining = batch.items;
-    for (const attempt of [false, true]) {
+    for (const repair of [false, true]) {
       if (signal.aborted || remaining.length === 0) return;
-      const reply = await ask(remaining, attempt);
+      const reply = await ask(remaining, repair);
       if (signal.aborted) return;
       if (!reply.ok) {
+        // Malformed output is worth one repair request; every other failure is final.
+        if (reply.error.code === "bad_output" && !repair) continue;
+        if (PROVIDER_WIDE.has(reply.error.code)) halted = reply.error.message;
         fail(remaining, reply.error.message);
         return;
       }
@@ -255,7 +320,8 @@ export async function runPlan(
     while (!signal.aborted) {
       const batch = plan.batches[next++];
       if (batch === undefined) return;
-      await runBatch(batch);
+      if (halted !== undefined) fail(batch.items, halted);
+      else await runBatch(batch);
     }
   };
   const count = Math.max(1, Math.min(config.concurrency, plan.batches.length));
@@ -267,7 +333,7 @@ export interface ExplainController {
   /** "Provider name (model)", shown beside every explanation (REQ-AI-4). */
   label: string;
   confirmAboveTokens: number;
-  plan(sections: Section[]): Promise<ExplainPlan>;
+  plan(sections: Section[], redacted?: RedactedLines): Promise<ExplainPlan>;
   run(plan: ExplainPlan, signal: AbortSignal, events: RunEvents): Promise<void>;
   close(): void;
 }
