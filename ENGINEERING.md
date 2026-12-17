@@ -393,6 +393,12 @@ The manifest is the permission contract. A spec test (section 11.3) compares
   "name": "GitHub Focused Diff",
   "version": "0.1.0",
   "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["storage"],
   "host_permissions": ["https://github.com/*"],
   "optional_host_permissions": [
@@ -409,7 +415,13 @@ The manifest is the permission contract. A spec test (section 11.3) compares
     }
   ],
   "options_ui": { "page": "options.html", "open_in_tab": true },
-  "action": { "default_title": "GitHub Focused Diff settings" },
+  "action": {
+    "default_title": "GitHub Focused Diff settings",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"
   }
@@ -768,6 +780,8 @@ eslint.config.js  .prettierrc.json  vite.config.ts  vitest.config.ts
 playwright.config.ts
 agents/                   Project copies of the routed topic files
 src/manifest.json         Manifest source (copied to dist)
+src/icons/icon-*.png      Extension icons, rendered from assets/icon.svg
+assets/icon.svg           Icon source: a diff page under a magnifying glass
 src/core/diff-parse.ts    Unified diff parser
 src/core/languages.ts     Language table: comments, strings, flags, import specs
 src/core/lexer.ts         Tokenizer with incomplete detection
@@ -924,6 +938,7 @@ pure, and fully tested here, and the runtime bundle stays dependency-light
 | `npm test` | Vitest unit tests |
 | `npm run test:e2e` | Playwright with `dist/` loaded (added in M1) |
 | `npm run lint:md` | `markdownlint-cli2` over all Markdown except `node_modules` and `.git` |
+| `npm run icons` | Render `assets/icon.svg` to `src/icons/icon-{16,32,48,128}.png` (needs `rsvg-convert`) |
 | `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
 | `npm run changelog:status` | Print merge commits (UTC time, hash, subject) that `CHANGELOG.md` must not record |
 

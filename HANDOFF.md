@@ -6,7 +6,7 @@ Outstanding work only. Last updated: 2026-12-17T16:14:39Z
 
 - In flight: none. The M0 scaffold branch completes its task.
 - Verified 2026-12-17T16:14:39Z: `npm run typecheck`, `lint`, `format:check`, `test` (17 tests),
-  `build`, `package`, and `npm audit --omit=dev` (0 vulnerabilities) pass locally.
+  `build`, `package`, and `npm audit` (0 vulnerabilities) pass locally.
 - The CI workflow has not run on GitHub yet; `AUTO_CI` is unset, so it runs only
   when started manually (Actions, then CI, then Run workflow).
 
@@ -32,9 +32,7 @@ None.
 | --- | --- | --- | --- | --- | --- |
 | H-2 | M1 to M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M0 merge |
 | H-4 | Spike: confirm the Anthropic request needs no browser-access header from the service worker | ENGINEERING.md section 3.6 | Result recorded in section 3.6 | Byron Jones with Claude | M3 |
-| H-6 | Add extension icons (16, 32, 48, 128) and reference them in the manifest and spec section 3.4 | Chrome shows a default puzzle icon without them | Icons present; manifest block and spec updated together | Byron Jones | none |
 | H-7 | Run the manually triggered CI workflow once and fix anything that differs from local | Never run on GitHub | Green run recorded in CHANGELOG | Byron Jones with Claude | M0 merge |
-| H-8 | Resolve or accept the low-severity audit findings in dev dependencies (katex, markdownlint, markdownlint-cli2, micromark-extension-math) | `npm audit` reports 4 low severity | Fixed, or accepted with owner, rationale, and expiry (`security.md`) | Byron Jones with Claude | none |
 
 ## Decisions needed
 

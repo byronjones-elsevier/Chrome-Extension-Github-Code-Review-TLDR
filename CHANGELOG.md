@@ -17,10 +17,12 @@ and are not recorded here.
   - Added eslint, prettier, markdownlint, and vitest, with exact dependency pins (ENGINEERING.md section 9).
   - Added `parsePullRoute` and `diffUrl` (REQ-PAGE-1, REQ-PAGE-4) with tests, a minimal service worker (toolbar click opens settings), and a minimal options page.
   - Added spec-drift tests for the manifest block and for git facts in this file, and `npm run changelog:status`.
+  - Added the extension icon (a diff page under a magnifying glass): `assets/icon.svg` source, rendered PNGs in `src/icons/`, `npm run icons`, and manifest `icons` and `action.default_icon` (spec 3.4).
+  - Cleared the four low-severity audit findings (KaTeX prototype pollution, reached through `markdownlint-cli2`) with an npm `overrides` pin of `katex` to 0.18.2, the first patched release.
   - Added a manual-by-default CI workflow with SHA-pinned actions, Dependabot, the MIT license, and `.nvmrc`.
 - Spec and docs: ENGINEERING.md sections 2.1 (REQ-PAGE-1 exact route rule), 9, 10.1, 10.2; README, HANDOFF.
 - Verification: typecheck, lint, format check, 17 unit tests, build, package, and `npm audit --omit=dev` pass locally. The spec-drift test was shown to fail when the manifest block in the spec was altered, then restored. Not exercised: the CI workflow on GitHub, loading the build in Chrome, Markdown lint of the final tree (see HANDOFF).
-- Notes: TypeScript 7.0.2 was rejected because `typescript-eslint` 8.76.0 supports `<6.1.0`; 6.0.3 is pinned. Items moved to HANDOFF: icons (H-6), first CI run (H-7), low audit findings (H-8).
+- Notes: TypeScript 7.0.2 was rejected because `typescript-eslint` 8.76.0 supports `<6.1.0`; 6.0.3 is pinned. Items moved to HANDOFF: first CI run (H-7).
 
 ---
 

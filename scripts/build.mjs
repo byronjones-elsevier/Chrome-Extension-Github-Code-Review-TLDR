@@ -1,8 +1,8 @@
 // Builds the extension into dist/: background worker (ES module), content
 // script (classic IIFE, as content scripts cannot be modules), options page,
-// and the manifest. Pass --watch to rebuild on change.
+// icons, and the manifest. Pass --watch to rebuild on change.
 import { build } from "vite";
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { copyFile, cp, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,6 +50,7 @@ function buildOptionsPage() {
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 await copyFile(path.join(root, "src/manifest.json"), path.join(dist, "manifest.json"));
+await cp(path.join(root, "src/icons"), path.join(dist, "icons"), { recursive: true });
 await Promise.all([
   buildScript("background", "src/background/service-worker.ts", "es"),
   buildScript("content", "src/content/index.ts", "iife"),
