@@ -205,3 +205,14 @@ test("mounts on the /changes view of a pull request (REQ-PAGE-1)", async () => {
   await page.getByRole("button", { name: /TL;DR/ }).click();
   await expect(page.locator(".summary")).toBeVisible();
 });
+
+test("sits beside the diff settings gear in GitHub's new experience (REQ-PAGE-2)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/11/changes");
+  const host = page.locator(".toolbar > #gfd-host");
+  await expect(host).toHaveCount(1);
+  await expect(page.locator("#gfd-host.fixed")).toHaveCount(0);
+  // The button comes just before the gear's container, so it is not inside it.
+  await expect(page.locator(".toolbar > #gfd-host + .container-show-on-sm__AbC123")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
+});

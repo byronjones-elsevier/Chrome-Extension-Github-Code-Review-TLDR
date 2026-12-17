@@ -6,8 +6,34 @@ import styles from "../ui/styles.css?inline";
 import { loadFocusedDiff } from "./load";
 
 const HOST_ID = "gfd-host";
-/** Preferred places for the button, tried in order (REQ-PAGE-2). */
-const ANCHORS = [".pr-review-tools", ".gh-header-actions"];
+/** How the host is inserted relative to the element a rule finds. */
+interface AnchorRule {
+  selector: string;
+  /** The element the host goes next to or into; null when the match has none. */
+  container: (match: Element) => Element | null;
+  insert: "prepend" | "before";
+}
+
+interface FoundAnchor {
+  container: Element;
+  insert: AnchorRule["insert"];
+}
+
+/**
+ * Preferred places for the button, tried in order (REQ-PAGE-2). The first two
+ * are GitHub's classic header; the last is the new experience, where class
+ * names are generated, so it is found through a stable telemetry attribute and
+ * the host goes just before the gear button's container.
+ */
+const ANCHORS: AnchorRule[] = [
+  { selector: ".pr-review-tools", container: (match) => match, insert: "prepend" },
+  { selector: ".gh-header-actions", container: (match) => match, insert: "prepend" },
+  {
+    selector: '[data-telemetry-action="pull_requests.diff_settings.open_menu"]',
+    container: (match) => match.parentElement,
+    insert: "before",
+  },
+];
 
 interface Mounted {
   route: PullRoute;
@@ -27,10 +53,13 @@ function isShown(element: Element): boolean {
 }
 
 /** The first preferred anchor that is on screen. Hidden copies, such as a sticky header, are skipped. */
-function findVisibleAnchor(): Element | null {
-  for (const selector of ANCHORS) {
-    for (const candidate of document.querySelectorAll(selector)) {
-      if (!rejected.has(candidate) && isShown(candidate)) return candidate;
+function findVisibleAnchor(): FoundAnchor | null {
+  for (const rule of ANCHORS) {
+    for (const match of document.querySelectorAll(rule.selector)) {
+      const container = rule.container(match);
+      if (container !== null && !rejected.has(container) && isShown(container)) {
+        return { container, insert: rule.insert };
+      }
     }
   }
   return null;
@@ -63,9 +92,10 @@ function place(host: HTMLElement): void {
   let placed = false;
   if (anchor !== null) {
     host.classList.remove("fixed");
-    anchor.prepend(host);
+    if (anchor.insert === "prepend") anchor.container.prepend(host);
+    else anchor.container.before(host);
     placed = isShown(host);
-    if (!placed) rejected.add(anchor);
+    if (!placed) rejected.add(anchor.container);
   }
   if (!placed) {
     host.classList.add("fixed");

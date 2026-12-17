@@ -83,6 +83,15 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         return;
       }
       if (url.pathname === "/octo/repo/pull/9") return html(page("No anchor here", false));
+      if (url.pathname.startsWith("/octo/repo/pull/11")) {
+        // GitHub's "new experience" toolbar: hashed class names, stable telemetry attribute.
+        return html(
+          page("New experience", false).replace(
+            "</main>",
+            `<div class="toolbar"><div class="container-show-on-sm__AbC123"><button type="button" data-telemetry-action="pull_requests.diff_settings.open_menu" aria-label="Diff settings">&#9881;</button></div></div></main>`,
+          ),
+        );
+      }
       if (url.pathname === "/octo/repo/pull/10") {
         // Only a hidden header copy exists, like a sticky header that is not showing.
         return html(

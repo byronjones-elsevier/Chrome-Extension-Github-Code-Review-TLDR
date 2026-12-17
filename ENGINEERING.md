@@ -68,7 +68,12 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
   views such as `/pull/<n>/commits/<sha>` and `/pull/<n>/files/<a>..<b>` (and
   likewise `/changes/<a>..<b>`).
 - REQ-PAGE-2: The extension MUST add a button labeled "TL;DR" to the PR header
-  action area. If no preferred anchor is present and visible (a hidden copy,
+  action area. The preferred anchors, in order, are: the classic header containers
+  `.pr-review-tools` and `.gh-header-actions` (the button is added as their first
+  child), then, for GitHub's "new experience", the container of the button with
+  `data-telemetry-action="pull_requests.diff_settings.open_menu"` (the button is
+  inserted just before it; its generated class names are not used). If no
+  preferred anchor is present and visible (a hidden copy,
   such as a sticky header, does not count), or the button is still invisible
   after placement, it MUST fall back to a fixed-position button so the feature
   stays reachable after GitHub markup changes.
