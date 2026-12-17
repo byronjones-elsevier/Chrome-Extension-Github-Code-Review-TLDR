@@ -1,4 +1,5 @@
 import { analyze } from "../core/analyze";
+import type { Section } from "../core/blocks";
 import { parseDiff } from "../core/diff-parse";
 import { sha256Hex } from "../core/hash";
 import { diffError } from "../shared/errors";
@@ -20,13 +21,17 @@ export async function loadFocusedDiff(route: PullRoute, signal: AbortSignal): Pr
     }
     const analysis = await analyze(parsed, DEFAULT_CONTEXT_LINES);
     const base = `https://github.com/${route.owner}/${route.repo}/pull/${route.number}/files`;
-    const links = new Map<string, string>();
-    for (const section of analysis.sections) {
-      const side = section.range.side === "new" ? "R" : "L";
-      const hash = await sha256Hex(section.filePath);
-      links.set(section.key, `${base}#diff-${hash}${side}${section.range.start}`);
+    const hashes = new Map<string, string>();
+    for (const section of analysis.allSections) {
+      if (!hashes.has(section.filePath)) {
+        hashes.set(section.filePath, await sha256Hex(section.filePath));
+      }
     }
-    const result: LoadResult = { ok: true, analysis, links };
+    const hrefFor = (section: Section): string => {
+      const side = section.range.side === "new" ? "R" : "L";
+      return `${base}#diff-${hashes.get(section.filePath) ?? ""}${side}${section.range.start}`;
+    };
+    const result: LoadResult = { ok: true, analysis, hrefFor };
     if (response.truncated) {
       result.notice = `Diff too large; showing the first ${parsed.files.length} files.`;
     } else if (parsed.skipped.length > 0) {

@@ -540,6 +540,8 @@ interface DiffLine { kind: "ctx" | "add" | "del"; text: string; oldNo?: number; 
 interface Block {
   fileIndex: number; hunkIndex: number; start: number; end: number;  // indices into the hunk's lines; end is exclusive
   removed: string[]; added: string[];
+  oldRange: { start: number; end: number } | null;  // old line numbers of the removed lines
+  newRange: { start: number; end: number } | null;  // new line numbers of the added lines
   verdict: { material: true } | { material: false; category: Category };
 }
 interface Section {
@@ -547,10 +549,15 @@ interface Section {
   // The content-hash `id` (sha256 of path, first block start, and normalized text,
   // first 16 hex chars) is assigned by ai/orchestrator in M4, not by core.
   fileIndex: number; hunkIndex: number; filePath: string;
-  // `language` is added by M2 with the lexer.
-  range: { side: "new" | "old"; start: number; end: number };  // old side only when the section has no new lines
-  lines: DiffLine[]; blocks: Block[];
+  range: { side: "new" | "old"; start: number; end: number };  // of the displayed lines; old side only when none is new
+  lines: DiffLine[];     // displayed lines, without placeholder rows
+  rows: SectionRow[];    // displayed rows in order, see section 5.9
+  blocks: Block[];       // the blocks that anchor the section
 }
+type SectionRow =
+  | { kind: "line"; line: DiffLine }
+  | { kind: "hidden"; category: Category; removed: number; added: number; expanded: boolean };
+interface Move { from: Location; to: Location; lines: number }  // Location: { path, start, end }
 ```
 
 ### 4.3 AI output schema
@@ -616,41 +623,61 @@ For a block, build `removedText` and `addedText` by joining lines with `\n`.
 Tokenize each side with the language's lexer, then normalize.
 
 **Lexer.** A single-pass scanner producing tokens of type `ident`, `number`,
-`string`, `comment`, `punct`, `newline`, and `indent(n)`. Whitespace between
-tokens is dropped (modes below). Language rules come from a table keyed by file
-extension:
+`string`, `comment`, `punct`, `nl`, and `indent`. Whitespace between tokens is
+dropped (modes below). A `punct` token is a maximal run of operator characters
+(`+-*/%<>=!&|^~?:.@#\`), so `a--b` and `a - -b` differ, or a single other
+character such as `,;()[]{}`. A comment opener inside an operator run ends the
+run, and a `//` directly after a backslash is not a comment (regex literals).
+Language rules come from a table keyed by file extension (or `Makefile`):
 
 | Field | Meaning |
 | --- | --- |
 | `lineComment` | Prefixes, for example `//`, `#`, `--` |
 | `blockComment` | Delimiter pairs, for example `/* */`, `<!-- -->` |
-| `strings` | Quote characters and whether backslash escapes apply; triple quotes for Python |
+| `strings` | Quote characters with backslash escapes, raw quote characters without escapes that may span lines (Go backtick, YAML `'`), which quotes may span lines, and triple quotes (Python, Java, Kotlin, Swift) |
 | `whitespace` | `free` (default for C-like), `indent` (Python, YAML, Makefile), `newline` (Markdown, unknown) |
 | `flags` | `quoteEquiv`, `optionalSemi`, `trailingComma` |
 
-`free`: drop all whitespace and newlines. `indent`: keep one `newline` token per
-line break and an `indent(n)` token with the count of leading whitespace
-columns (tab = 4) for each non-blank line; collapse blank lines. `newline`:
-keep `newline` tokens but not indentation. Unknown extensions use `newline`
-mode with `//`, `#` not recognized as comments.
+`free`: drop all whitespace and newlines. `indent`: keep one `nl` token per
+non-blank line and an `indent` token with the count of leading whitespace
+columns (tab = 4) for each non-blank line; blank lines produce nothing.
+`newline`: keep `nl` tokens but not indentation. Unknown extensions use
+`newline` mode with no comments and no strings. Carriage returns are
+whitespace. Comment tokens are compared after trimming trailing whitespace.
+When comments are removed, a comment-only line leaves no `indent` or `nl`
+behind.
 
-**Level 2 normalizations** (applied only where the language flag is set):
+**Level 2 normalizations** (applied only where the language flag is set; every
+one errs toward showing the change):
 
-- `quoteEquiv`: a `string` token whose content has no backslash is replaced by
-  its content with a canonical quote, so `'a'` equals `"a"`. Template literals
-  are never altered.
-- `optionalSemi`: a `;` token is dropped when it is the last token of its line
-  in the original text or is followed immediately by `}`. Mid-line semicolons
-  (`for (;;)`, `a; b`) are kept.
-- `trailingComma`: a `,` token immediately followed by `)`, `]`, or `}` is
-  dropped.
+- `quoteEquiv`: a `"` or `'` string whose body has no backslash is compared by
+  its body (triple-quoted strings separately from single-quoted ones), so `'a'`
+  equals `"a"`. Template literals and raw strings are never altered. Languages:
+  ts, tsx, mts, cts, js, jsx, mjs, cjs, jsonc, css, scss, less, py. Not PHP
+  (interpolation), and not languages where `'` is a character literal.
+- `optionalSemi`: mode `eol` (ts, tsx, js, jsx, mjs, cjs, mts, cts, kt, kts,
+  swift) drops a `;` that is the last code token of its line or is followed by
+  `}`; mode `close` (css, scss, less) drops it only before `}`. Mid-line
+  semicolons (`for (;;)`, `a; b`) are kept. A `;` is also kept when the next
+  line begins with `(`, `[`, `` ` ``, an operator that continues an expression,
+  or `in`, `instanceof`, `of`, `as`, `satisfies` (automatic semicolon
+  insertion hazard); when it follows the `)` of `if`, `for`, `while`, or
+  `with`, or follows `else` or `do` (an empty statement); and when the line
+  that follows the block is not known. The next line is read from the first
+  non-blank unchanged line after the block in the hunk; at the end of a hunk
+  with no such line the file is assumed to end.
+- `trailingComma`: a `,` immediately followed by `)`, `]`, or `}` (looking at
+  the next unchanged line when the comma ends the block) is dropped, unless the
+  comma follows `[` or `,` (array holes). Mode `no-paren` (rs) never drops a
+  comma before `)`, because `(1,)` is a tuple. Languages: ts, tsx, mts, cts,
+  js, jsx, mjs, cjs, jsonc, scss, rs, go, java, kt, kts, swift, cs, php. Plain
+  JSON never normalizes commas, because a trailing comma is invalid there.
 
-Languages: `quoteEquiv` for ts, tsx, js, jsx, mjs, cjs, json, jsonc, css, scss,
-less, java, kt, c, cpp, h, hpp, cs, php, swift, rs (strings with `'` excluded
-for rs, java, c, cpp, cs because `'` is a char literal there, so only `"` is
-canonical). `optionalSemi` for ts, tsx, js, jsx, mjs, cjs, css, scss, less, kt,
-swift. `trailingComma` for ts, tsx, js, jsx, mjs, cjs, json, jsonc, rs, go,
-java, kt, swift, cs, php, scss. JSON never gets `optionalSemi`.
+Known limits: the lexer sees one block, not the whole file, so whitespace inside
+a multi-line string or heredoc that starts above the block can look like code,
+and regex literals or JS template literals containing nested backticks can be
+misread. Unterminated strings and comments fail safe (below). Other cases err
+toward `formatting`; they are listed in section 11.2 as unmeasured.
 
 **Fail safe (REQ-FILT-6).** The scanner reports `incomplete` when it ends
 inside a string or block comment, or meets an unterminated triple quote. An
@@ -664,34 +691,46 @@ For each block with a language `L`:
 2. If `filters.formatting` and `tokens(removed)` equals `tokens(added)` with
    comments retained: category `formatting`. Pure blank-line additions or
    deletions fall here because both token streams are empty.
-3. Else if `filters.comment` and the streams are equal after deleting `comment`
-   tokens: category `comment`.
+3. Else if `filters.comment`, the streams with comments retained differ, and
+   they are equal after deleting `comment` tokens: category `comment`, unless a
+   comment on either side is a tool or compiler directive (for example
+   `eslint-`, `prettier-`, `@ts-`, `noqa`, `pragma`, `go:`, `+build`, `@jsx`,
+   `@type`, `SPDX`, `#!`), in which case the block is material.
 4. Else if `filters.importReorder` and `L` has an import spec and both sides
-   segment fully into import statements: compare the multisets of normalized
-   statements (named specifiers inside `{}` sorted); equal means
-   `import-reorder`.
+   segment fully into import statements and both sides hold the same comments:
+   compare the multisets of normalized statements (named specifiers inside `{}`
+   sorted); equal means `import-reorder`.
 5. Else material.
 
 Move detection (REQ-FILT-5) then runs over the PR: collect material blocks that
-are pure deletions or pure additions with at least 3 non-blank normalized lines,
-key each by a hash of its token stream, and when a deletion key equals an
-addition key (matched one to one, nearest by file path first), mark both
-`move`. Rename classification (REQ-FILT-4) is file-level and happens before
-blocks are examined; a 100 percent rename has no hunks.
+are pure deletions or pure additions with at least 3 non-blank lines, key each
+by its normalized token stream (comments retained, computed from the block
+alone), and when a deletion key equals an addition key (matched one to one,
+same file first), mark both `move`. Rename classification (REQ-FILT-4) is
+file-level and happens before blocks are examined; a 100 percent rename has no
+hunks and is counted as `renamed` without a block.
 
-**Import specs.** JS and TS: a statement starts at token `import` and ends after
-the first string token that follows `from`, or after the string token for
-side-effect imports. Python: starts at `import` or `from`, ends at the line
-break, extended through a parenthesized list. Go: `import` followed by a string
-or a parenthesized group, one spec per line. Java, Kotlin, Swift, Rust (`use`),
-C# (`using`), PHP (`use`), C and C++ (`#include`): one statement per line. A
-statement list that includes any non-import token is not an import block.
+**Import specs.** Both sides must consist only of import statements.
+JS and TS: a statement starts at token `import` and ends after the first string
+token that follows `from`, or after the string of a side-effect import; `;` is
+skipped; dynamic `import(` and `import.meta` are not imports. Python: one
+statement per logical line, parenthesized lists joined, names after `import`
+sorted, leading indentation kept. Go: `import` with a string or alias and
+string, or a parenthesized group flattened to one spec per line (bare spec
+lines inside a partly shown group count). Java (`import`), C# (`using`), Rust
+(`use`), PHP (`use`): statements end at `;` and may contain only names and path
+punctuation; C# `using var` and `using (` are not imports. Kotlin and Swift
+(`import`) and C and C++ (`#include`, `#import`): one statement per line. In
+JS, Rust, Java, C#, and PHP the members of the first `{ ... }` group sort.
 
 ### 5.4 Precedence
 
-`rename` > `move` > `formatting` > `comment` > `import-reorder` > material. A
+`rename` > `formatting` > `comment` > `import-reorder` > `move` > material. A
 block takes the first category that applies. A disabled filter is skipped as if
-it did not match.
+it did not match, so with `formatting` disabled a formatting-only block is
+material, not `comment`. `move` applies only to blocks that are still material
+after the per-block checks, which is why it comes after them; a rename has no
+blocks.
 
 ### 5.5 Secret redaction
 
@@ -772,11 +811,37 @@ Result with defaults:
    is per block (D-8).
 3. Summary line: `Showing 1 of 2 changed blocks in 1 file. Hidden: 1 import reorder.`
 4. One section for `src/pricing.ts`, lines 3 to 10 of the new file with 3 lines
-   of context, and an explanation such as "Adds an explicit `number` return type
+   of context. Block A, which sits in that window, is not shown as lines: it
+   is one placeholder row "Hidden import reorder: 2 removed, 2 added" (section
+   5.9), and the section range counts displayed lines only. The section has an
+   explanation such as "Adds an explicit `number` return type
    and now includes a `SHIPPING` amount in the returned total." with category
    `logic`.
 
 This example is an executable test fixture (section 11.3).
+
+### 5.9 Rendering hidden blocks
+
+The analysis keeps two section lists, built from the same classified blocks.
+
+- Focused view (default): only material blocks anchor sections. The window of a
+  section runs from the first block's start minus the context lines to the last
+  block's end plus the context lines, widened so it never cuts through a hidden
+  block. Two material blocks join one section when the unchanged lines between
+  them number at most twice the context lines; lines of hidden blocks between
+  them do not count. Each hidden block inside a window is one placeholder row,
+  "Hidden {noun}: {n} removed, {m} added", and none of its lines appear.
+- All-changes view ("Show hidden changes", REQ-DIFF-6): every block anchors a
+  section. A hidden block shows a label row, "{Noun} ({n} removed, {m} added)",
+  followed by its lines.
+- `noun` is "formatting change", "comment-only change", "import reorder", or
+  "moved code". A section's `range` and its GitHub link cover the displayed
+  lines.
+- The toggle appears only when at least one block is hidden. It is a button
+  with `aria-pressed`, its label changes between "Show hidden changes" and
+  "Hide hidden changes", and the live region announces the new state. The
+  "Moved code" list (`path:lines moved to path:lines (N lines)`) and the
+  one-line "Renamed" entries are shown in both views.
 
 ## 6. Architecture
 
@@ -827,6 +892,8 @@ src/core/diff-parse.ts    Unified diff parser
 src/core/languages.ts     Language table: comments, strings, flags, import specs
 src/core/lexer.ts         Tokenizer with incomplete detection
 src/core/normalize.ts     Level 1 and 2 normalization
+src/core/imports.ts       Import statement segmentation per language style
+src/core/filters.ts       Filter switches and defaults
 src/core/classify.ts      Block classification and precedence
 src/core/moves.ts         Cross-block move detection
 src/core/blocks.ts        Change blocks, section grouping and context

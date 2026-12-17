@@ -1,4 +1,4 @@
-import type { Section } from "../core/blocks";
+import type { Category, Section, SectionRow } from "../core/blocks";
 import type { DiffLine } from "../core/diff-parse";
 import { h } from "./dom";
 
@@ -27,6 +27,28 @@ function renderRow(line: DiffLine): HTMLTableRowElement {
   ]);
 }
 
+const CATEGORY_NOUN: Record<Category, string> = {
+  formatting: "formatting change",
+  comment: "comment-only change",
+  "import-reorder": "import reorder",
+  move: "moved code",
+  rename: "rename",
+};
+
+function hiddenText(row: Extract<SectionRow, { kind: "hidden" }>): string {
+  const noun = CATEGORY_NOUN[row.category];
+  const counts = `${row.removed} removed, ${row.added} added`;
+  return row.expanded
+    ? `${noun.charAt(0).toUpperCase()}${noun.slice(1)} (${counts})`
+    : `Hidden ${noun}: ${counts}`;
+}
+
+function renderHiddenRow(row: Extract<SectionRow, { kind: "hidden" }>): HTMLTableRowElement {
+  return h("tr", { class: row.expanded ? "hiddenlabel" : "placeholder" }, [
+    h("td", { text: hiddenText(row), attrs: { colspan: "4" } }),
+  ]);
+}
+
 /** Renders one section as a collapsible block with its mini-diff (REQ-UI-4, REQ-A11Y-3). */
 export function renderSection(section: Section, githubHref: string): HTMLDetailsElement {
   const label = `${section.filePath}, ${rangeText(section)}`;
@@ -40,7 +62,11 @@ export function renderSection(section: Section, githubHref: string): HTMLDetails
         h("th", { text: "Code", attrs: { scope: "col" } }),
       ]),
     ]),
-    h("tbody", {}, section.lines.map(renderRow)),
+    h(
+      "tbody",
+      {},
+      section.rows.map((row) => (row.kind === "line" ? renderRow(row.line) : renderHiddenRow(row))),
+    ),
   ]);
   const scroller = h(
     "div",

@@ -301,3 +301,15 @@ nav {
     width: 100%;
   }
 }
+
+tr.placeholder td,
+tr.hiddenlabel td {
+  padding: 4px 12px;
+  color: var(--muted);
+  font-style: italic;
+  background: var(--button-bg);
+}
+
+tr.hiddenlabel td {
+  border-top: 1px dashed var(--border);
+}

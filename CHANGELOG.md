@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### feat/m2-filters: hide formatting, comment, import-reorder, move, and rename changes
+
+- Branch: `feat/m2-filters`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-17T18:39:22Z
+- What it did:
+  - Added the lexer, language table, level 2 normalization, per-block classifier, import-statement parser, and move detector, all pure `core/*` (REQ-FILT-1 to 9).
+  - Resolved H-10: sections now carry display rows. In the focused view a hidden block inside a window is one placeholder row; the "Show hidden changes" toggle (REQ-DIFF-6) switches to a second section list where hidden blocks are labeled and their lines shown. Added a "Moved code" list and hidden counts in the summary line.
+  - Changed the precedence to rename, formatting, comment, import reorder, move, material (a move can only be a block that is still material), and rewrote sections 5.2 to 5.4 and 5.8 to match, with new section 5.9.
+  - Made several rules stricter than the first draft of the spec so that changes that matter stay visible: a `;` is kept before a line that could continue the statement, after `if (...)`, and where the following line is unknown; CSS only drops `;` before `}`; array-hole and Rust one-tuple commas are kept; tool and compiler directive comments stay material; import blocks must carry the same comments; PHP quote changes are material; plain JSON never drops commas. Added Python quote equivalence.
+- Spec and docs: ENGINEERING.md REQ-FILT-1 to 9, REQ-DIFF-6, sections 4.2, 5.2 to 5.4, 5.8, 5.9, 6.3; HANDOFF.
+- Verification: a table of 56 classification cases (including adversarial ones, a CRLF stability check, and disabled-filter checks), move-detection tests, a test that runs the section 5.8 example through the real pipeline, and an end-to-end test of the placeholder, the toggle, and an axe scan of the all-changes view. Typecheck, lint, format check, Markdown lint, unit and end-to-end tests, build, and `npm audit` pass locally. Not exercised: real pull requests (hide and false-hide rates are unmeasured).
+- Notes: The lexer sees one block, so whitespace inside a multi-line string that begins above the block can be read as code (documented in section 5.2). The first run of the new classification table passed entirely, so I strengthened the regex case until it would fail without the backslash guard.
+
+---
+
 ### fix/dialog-fixed-header: keep the dialog header and close button fixed while scrolling
 
 - Branch: `fix/dialog-fixed-header`, base `main`
