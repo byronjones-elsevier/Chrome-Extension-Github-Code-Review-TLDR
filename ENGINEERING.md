@@ -212,7 +212,9 @@ settings. Precedence when several match is given in section 5.4.
   hosted in a closed-mode Shadow DOM so GitHub styles do not leak in or out.
 - REQ-UI-2: Layout: header (PR title, repo, provider and model, close), summary
   line, left file list, main section list. On narrow viewports the file list
-  collapses into a disclosure.
+  collapses into a disclosure. The header, with the close button,
+  stays fixed: only the content area scrolls, and the dialog element itself MUST
+  have no scrollable overflow.
 - REQ-UI-3: The deterministic focused diff MUST render before any AI call
   starts. Explanations fill in as they arrive; each section shows one of:
   pending, ready, unavailable, excluded.

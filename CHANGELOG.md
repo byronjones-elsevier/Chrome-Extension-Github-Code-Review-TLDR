@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### fix/dialog-fixed-header: keep the dialog header and close button fixed while scrolling
+
+- Branch: `fix/dialog-fixed-header`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer; reported the defect); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-17T18:22:01Z
+- What it did:
+  - Reproduced the defect on a real public GitHub page: the visually hidden text in the diff table is absolutely positioned and its containing block was the dialog, which gave the dialog about 1,260 px of its own scroll range. Scrolling past the end of the content scrolled the dialog and moved the header away.
+  - The dialog now clips (`overflow: hidden`), the content area is the containing block for hidden text and can shrink, and the header does not shrink (REQ-UI-2).
+  - Added an end-to-end test asserting the dialog has no scrollable overflow and the header does not move.
+- Spec and docs: ENGINEERING.md REQ-UI-2.
+- Verification: the new test failed before the change (dialog scrolled 336 px) and passes after; the probe on a real public pull request shows the dialog's scroll height equal to its client height. Typecheck, lint, format, Markdown lint, unit and end-to-end tests, build, and `npm audit` pass locally. Not exercised: the owner's browser.
+- Notes: My first version of the test passed without the fix because it only checked that the content area scrolled; it now checks the dialog itself.
+
 ### feat/m1-page-and-diff: button, diff fetch, parser, and unfiltered focused diff dialog
 
 - Branch: `feat/m1-page-and-diff`, base `main`

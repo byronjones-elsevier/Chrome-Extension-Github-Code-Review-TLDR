@@ -216,3 +216,42 @@ test("sits beside the diff settings gear in GitHub's new experience (REQ-PAGE-2)
   await expect(page.locator(".toolbar > #gfd-host + .container-show-on-sm__AbC123")).toHaveCount(1);
   await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
 });
+
+test("keeps the dialog header and close button fixed while the content scrolls (REQ-UI-2)", async () => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page);
+  await expect(page.locator(".summary")).toBeVisible();
+  const header = page.locator(".gfd-dialog .head");
+  const before = await header.boundingBox();
+
+  await page.mouse.move(640, 300);
+  await page.mouse.wheel(0, 4000);
+  // Wait until something in the dialog has actually scrolled.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = document.getElementById("gfd-host")?.shadowRoot;
+        const body = root?.querySelector(".body");
+        const dialog = root?.querySelector("dialog");
+        return (body?.scrollTop ?? 0) + (dialog?.scrollTop ?? 0);
+      }),
+    )
+    .toBeGreaterThan(0);
+
+  // Keep scrolling past the end of the content, where the scroll passes to the dialog if it can scroll.
+  await page.mouse.wheel(0, 4000);
+  await page.mouse.wheel(0, 4000);
+  const dialogOverflow = await page.evaluate(() => {
+    const dialog = document.getElementById("gfd-host")?.shadowRoot?.querySelector("dialog");
+    return dialog ? [dialog.scrollTop, dialog.scrollHeight - dialog.clientHeight] : null;
+  });
+  // Hidden screen-reader text must not give the dialog its own scroll range.
+  expect(dialogOverflow).toEqual([0, 0]);
+
+  const after = await header.boundingBox();
+  expect(before).not.toBeNull();
+  expect(after).not.toBeNull();
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(1);
+  await expect(page.getByRole("button", { name: "Close" })).toBeInViewport();
+});
