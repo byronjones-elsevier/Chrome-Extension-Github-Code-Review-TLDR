@@ -1,24 +1,9 @@
 import { z } from "zod";
 import { DEFAULT_CONTEXT_LINES } from "./constants";
 
-/** Default `privacy.excludeGlobs` (ENGINEERING.md section 3.1). */
-export const DEFAULT_EXCLUDE_GLOBS: readonly string[] = [
-  "**/.env",
-  "**/.env.*",
-  "**/*.pem",
-  "**/*.key",
-  "**/*.p12",
-  "**/*.pfx",
-  "**/id_rsa*",
-  "**/secrets/**",
-  "**/*.lock",
-  "**/package-lock.json",
-  "**/pnpm-lock.yaml",
-  "**/yarn.lock",
-  "**/*.min.js",
-  "**/*.min.css",
-  "**/*.map",
-];
+import { DEFAULT_EXCLUDE_GLOBS } from "./exclude-globs";
+
+export { DEFAULT_EXCLUDE_GLOBS };
 
 /** Header names that are set through the key field, never as extra headers. */
 const RESERVED_HEADERS = new Set(["authorization", "x-api-key", "host", "cookie"]);

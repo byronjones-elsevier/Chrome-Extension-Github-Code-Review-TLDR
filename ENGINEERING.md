@@ -479,8 +479,11 @@ Diff error codes: `github_access`, `github_network`, `github_server`,
 
 | Type | Direction | Payload | Response |
 | --- | --- | --- | --- |
-| `explain` | content to worker | `{requestId, providerId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}` |
-| `cancel` | content to worker | `{requestId}` | none |
+| `explain` | content to worker (port) | `{requestId, providerId, repo, system, user, schemaName}` | `{requestId, ok: true, result}` or `{requestId, ok: false, error: {code, message}}`. The worker checks consent, origin permission, and size, adds the key, and retries 429 and 5xx (1 s, 2 s, 4 s; `Retry-After` up to 30 s) |
+| `cancel` | content to worker | `{requestId}` | none; the worker aborts the request and sends no reply |
+| `cacheGet` | content to worker | `{keys: [sha256 hex]}` (at most 1,000) | `{ok: true, entries: {key: {summary, category}}}`; a failure is a miss |
+| `cachePut` | content to worker | `{entries: {key: {summary, category}}}` | `{ok: true}` |
+| `clearCache` | options to worker | none | `{ok: true}` |
 | `ping` | content to worker | none, every 20 s while requests are in flight | `pong` |
 | `setActiveProvider` | content to worker | `{providerId}` | `{ok: true}` or `{ok: false, error}`; the provider must exist; applies to the next run (REQ-PROV-6) |
 | `providers` | content to worker | none | `{active: {id, name, model, host}, all: [{id, name, model, host}]}` (never keys) |
@@ -615,7 +618,10 @@ of "block" follows the same rule. A diff with no change blocks reads
 
 ### 4.5 Cache
 
-IndexedDB database `focused-diff-cache`, store `explanations`, key
+IndexedDB database `focused-diff-cache`, store `explanations`, held by the
+service worker in the extension's own origin (so the options page can clear it
+and page scripts cannot read it; the content script reaches it through the
+`cacheGet` and `cachePut` messages), key
 `sha256(providerKind | model | promptVersion | explainLanguage | detail | section normalized text)`.
 Value: `{summary, category, createdAt}`. It stores no code. Cap 20 MB or 5,000
 entries, least recently used evicted. "Clear cache" on the options page. The
@@ -929,7 +935,16 @@ src/core/hash.ts          SHA-256 helpers (WebCrypto)
 src/ai/orchestrator.ts    Batching, concurrency, cache, cancel
 src/ai/prompt.ts          System and user prompt builders, promptVersion
 src/ai/schema.ts          zod schemas and JSON Schema export
-src/ai/cache.ts           IndexedDB cache
+src/background/cache.ts   LRU explanation cache and its IndexedDB store (worker)
+src/background/explain.ts `llm` port: explain, cancel, ping; consent and permission checks
+src/background/retry.ts   Retry with backoff and Retry-After
+src/content/llm-client.ts Port client with keep-alive ping and cancel
+src/content/cache-client.ts  cacheGet and cachePut messages
+src/content/explain-setup.ts  Builds the explain controller for the active provider
+src/core/glob.ts          Glob matching for excludeGlobs
+src/shared/exclude-globs.ts  Default excludeGlobs
+src/shared/page-settings.ts  Settings subset for the page, without zod
+src/ui/inline.ts          Backtick code spans from model text, as DOM nodes
 src/background/service-worker.ts   Message listeners and storage access level
 src/background/admin.ts   Settings, provider, key, and test-connection messages
 src/background/llm.ts     Provider request, timeout, error mapping, json_schema fallback
@@ -1026,7 +1041,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | Parse failure | `parse` | "The diff could not be read. Showing no focused diff." (file listed raw) |
 | No provider configured | `no_provider` | "No AI provider is configured. Open settings to add one." Focused diff still shown |
 | Origin not granted | `no_permission` | "Permission needed for {host}. Open settings and re-save the provider." |
-| Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." |
+| Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." While consent is "Ask" and the prompt does not exist yet: "Explanations send code to your provider. Choose \"Always allow\" under Privacy in settings to turn them on." |
 | 401 or 403 from provider | `auth` | "{providerName} rejected the API key." |
 | 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |
 | Timeout | `timeout` | "{providerName} did not respond in time." |
@@ -1119,8 +1134,8 @@ updated handoff.
 | M1 | Page integration, `.diff` fetch, parser, dialog with unfiltered sections | REQ-PAGE-*, REQ-DIFF-1..6 |
 | M2 | Lexer, normalization, classifiers, moves, transparency toggle | REQ-FILT-* with fixtures |
 | M3 | Settings, provider adapters, permissions, test connection, spike for the Anthropic header | REQ-PROV-*, REQ-CFG-*, REQ-SEC-4, -5 |
-| M4 | Orchestrator, prompt, batching, cache, progressive explanations | REQ-AI-* |
-| M5 | Consent, redaction, excludes, hardening, accessibility pass | REQ-SEC-*, REQ-A11Y-* |
+| M4 | Orchestrator, prompt, batching, cache, progressive explanations, with redaction and excludes (moved up from M5 so no code is sent unprotected); code is sent only when consent is "Always allow" | REQ-AI-*, REQ-SEC-2, -3 |
+| M5 | Per-repository consent prompt and payload preview, hardening, accessibility pass | REQ-SEC-1, REQ-SEC-*, REQ-A11Y-* |
 | M6 | Packaging, release workflow, docs | Zip installs cleanly on a fresh profile |
 
 ### 10.4 Distribution

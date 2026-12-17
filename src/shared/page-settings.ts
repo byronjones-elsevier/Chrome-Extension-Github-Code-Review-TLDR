@@ -1,5 +1,6 @@
 import { DEFAULT_FILTERS, type Filters } from "../core/filters";
 import { DEFAULT_CONTEXT_LINES } from "./constants";
+import { DEFAULT_EXCLUDE_GLOBS } from "./exclude-globs";
 import type { Settings } from "./settings";
 
 /**
@@ -9,6 +10,14 @@ import type { Settings } from "./settings";
 export interface PageSettings {
   filters: Filters;
   contextLines: number;
+  explain: { language: string; detail: "brief" | "standard" };
+  limits: { concurrency: number; maxInputTokensPerRequest: number; maxSectionsPerRun: number };
+  privacy: {
+    redactSecrets: boolean;
+    includePrTitle: boolean;
+    confirmAboveTokens: number;
+    excludeGlobs: string[];
+  };
 }
 
 export function pageSettings(settings: Settings): PageSettings {
@@ -21,10 +30,30 @@ export function pageSettings(settings: Settings): PageSettings {
       renames: settings.filters.movesAndRenames,
     },
     contextLines: settings.diff.contextLines,
+    explain: { language: settings.explain.language, detail: settings.explain.detail },
+    limits: {
+      concurrency: settings.limits.concurrency,
+      maxInputTokensPerRequest: settings.limits.maxInputTokensPerRequest,
+      maxSectionsPerRun: settings.limits.maxSectionsPerRun,
+    },
+    privacy: {
+      redactSecrets: settings.privacy.redactSecrets,
+      includePrTitle: settings.privacy.includePrTitle,
+      confirmAboveTokens: settings.privacy.confirmAboveTokens,
+      excludeGlobs: [...settings.privacy.excludeGlobs],
+    },
   };
 }
 
 export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   filters: { ...DEFAULT_FILTERS },
   contextLines: DEFAULT_CONTEXT_LINES,
+  explain: { language: "English", detail: "standard" },
+  limits: { concurrency: 3, maxInputTokensPerRequest: 24_000, maxSectionsPerRun: 200 },
+  privacy: {
+    redactSecrets: true,
+    includePrTitle: true,
+    confirmAboveTokens: 50_000,
+    excludeGlobs: [...DEFAULT_EXCLUDE_GLOBS],
+  },
 };

@@ -1,3 +1,4 @@
+import type { ExplainController, SectionState } from "../ai/orchestrator";
 import type { Analysis } from "../core/analyze";
 import type { Section } from "../core/blocks";
 import type { Move, MoveLocation } from "../core/moves";
@@ -5,6 +6,7 @@ import { summaryLine } from "../core/summary";
 import type { DiffError } from "../shared/errors";
 import type { PullRoute } from "../shared/route";
 import { h } from "./dom";
+import { renderInline } from "./inline";
 import { renderSection } from "./render-diff";
 
 export interface LoadSuccess {
@@ -26,6 +28,8 @@ export interface DialogOptions {
   route: PullRoute;
   title: string;
   load: (signal: AbortSignal) => Promise<LoadResult>;
+  /** Builds the explanation controller for the active provider, or null when none is set up. */
+  explain?: () => Promise<ExplainController | null>;
   /** Provider choice for the header (REQ-PROV-6). Omitted when providers are unavailable. */
   providers?: {
     load: () => Promise<ProviderChoice | null>;
@@ -131,6 +135,15 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   root.append(dialog);
 
   let controller: AbortController | null = null;
+  let explainAbort: AbortController | null = null;
+  let explainCtl: ExplainController | null = null;
+
+  function stopExplaining(): void {
+    explainAbort?.abort();
+    explainAbort = null;
+    explainCtl?.close();
+    explainCtl = null;
+  }
 
   async function showProviders(): Promise<void> {
     const source = options.providers;
@@ -165,7 +178,10 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
   }
 
   closeButton.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => controller?.abort());
+  dialog.addEventListener("close", () => {
+    controller?.abort();
+    stopExplaining();
+  });
 
   function showLoading(): void {
     const message = "Loading pull request diff...";
@@ -189,6 +205,9 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     const hiddenBlocks = analysis.total - analysis.shown;
     let showHidden = false;
     let details: HTMLDetailsElement[] = [];
+    const states = new Map<string, SectionState>();
+    let label = "";
+    const explainBar = h("div", { class: "explainbar" });
 
     const expand = h("button", { class: "btn", text: "Expand all", attrs: { type: "button" } });
     const collapse = h("button", { class: "btn", text: "Collapse all", attrs: { type: "button" } });
@@ -205,6 +224,21 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       const sections = showHidden ? analysis.allSections : analysis.sections;
       details = sections.map((section) => renderSection(section, result.hrefFor(section)));
       layoutHost.replaceChildren(...(details.length > 0 ? [buildLayout(details)] : []));
+      paintAll();
+    }
+    function paintAll(): void {
+      for (const element of details) paintSlot(element, states.get(element.dataset["key"] ?? ""));
+    }
+    function paintSlot(element: HTMLDetailsElement, state: SectionState | undefined): void {
+      const slot = element.querySelector(".explain");
+      if (slot === null) return;
+      slot.replaceChildren(...explanationNodes(state, label));
+    }
+    function paintKey(key: string, state: SectionState): void {
+      states.set(key, state);
+      for (const element of details) {
+        if (element.dataset["key"] === key) paintSlot(element, state);
+      }
     }
     toggle.addEventListener("click", () => {
       showHidden = !showHidden;
@@ -229,7 +263,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         ]),
       );
     }
-    children.push(layoutHost);
+    children.push(explainBar, layoutHost);
     if (analysis.moves.length > 0) children.push(renderMoves(analysis.moves));
     if (analysis.listings.length > 0) {
       children.push(
@@ -247,6 +281,134 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     }
     body.replaceChildren(...children);
     status.textContent = summary;
+
+    const sectionsWhere = (match: (state: SectionState | undefined) => boolean): Section[] =>
+      analysis.sections.filter((section) => match(states.get(section.key)));
+    const button = (text: string, onClick: () => void): HTMLButtonElement => {
+      const element = h("button", { class: "btn", text, attrs: { type: "button" } });
+      element.addEventListener("click", onClick);
+      return element;
+    };
+    const barText = (text: string): HTMLElement => h("p", { class: "explain-line", text });
+
+    async function beginExplain(): Promise<void> {
+      stopExplaining();
+      if (options.explain === undefined || analysis.sections.length === 0) return;
+      const ctl = await options.explain();
+      if (ctl === null || !dialog.open || controller?.signal.aborted === true) return;
+      explainCtl = ctl;
+      label = ctl.label;
+      await planAndRun(ctl, analysis.sections);
+    }
+
+    async function planAndRun(ctl: ExplainController, sections: Section[]): Promise<void> {
+      explainAbort?.abort();
+      const abort = new AbortController();
+      explainAbort = abort;
+      explainBar.replaceChildren(barText("Preparing explanations..."));
+      const plan = await ctl.plan(sections);
+      if (abort.signal.aborted) return;
+      for (const [key, state] of plan.states) paintKey(key, state);
+      const { tokens, requests, sections: count } = plan.estimate;
+      if (count > 0) {
+        const estimate = `About ${tokens.toLocaleString("en-US")} estimated input tokens in ${requests} ${requests === 1 ? "request" : "requests"} to ${ctl.label} for ${count} ${count === 1 ? "section" : "sections"}.`;
+        if (tokens > ctl.confirmAboveTokens) {
+          status.textContent = `${estimate} Confirm to send.`;
+          const proceed = await new Promise<boolean>((resolve) => {
+            explainBar.replaceChildren(
+              barText(estimate),
+              h("div", { class: "toolbar" }, [
+                button("Send", () => resolve(true)),
+                button("Don't send", () => resolve(false)),
+              ]),
+            );
+            abort.signal.addEventListener("abort", () => resolve(false), { once: true });
+          });
+          if (abort.signal.aborted) return;
+          if (!proceed) {
+            for (const [key, state] of plan.states) {
+              if (state.kind === "pending") {
+                states.delete(key);
+                paintKey(key, { kind: "skipped", reason: "limit" });
+              }
+            }
+            explainBar.replaceChildren(barText("Explanations were not sent."), actions(ctl));
+            return;
+          }
+        } else {
+          status.textContent = estimate;
+        }
+        const cancel = button("Cancel explanations", () => abort.abort());
+        explainBar.replaceChildren(barText(estimate), cancel);
+        await ctl.run(plan, abort.signal, {
+          onState: (key, state) => paintKey(key, state),
+          onProgress: (done, total) => {
+            const text = `Explained ${done} of ${total} sections`;
+            explainBar.replaceChildren(barText(text), cancel);
+            if (done === total || done % 5 === 0) status.textContent = text;
+          },
+        });
+        if (abort.signal.aborted) {
+          for (const section of sectionsWhere((state) => state?.kind === "pending")) {
+            states.delete(section.key);
+            paintKey(section.key, { kind: "skipped", reason: "limit" });
+          }
+          explainBar.replaceChildren(barText("Explanations cancelled."), actions(ctl));
+          status.textContent = "Explanations cancelled.";
+          return;
+        }
+      }
+      const failed = sectionsWhere((state) => state?.kind === "failed").length;
+      const text =
+        failed > 0
+          ? `Explanations finished; ${failed} could not be explained.`
+          : "Explanations finished.";
+      explainBar.replaceChildren(barText(text), actions(ctl));
+      status.textContent = text;
+    }
+
+    function actions(ctl: ExplainController): HTMLElement {
+      const failed = sectionsWhere((state) => state?.kind === "failed");
+      const rest = sectionsWhere((state) => state?.kind === "skipped" && state.reason === "limit");
+      const buttons: HTMLElement[] = [];
+      if (failed.length > 0) {
+        buttons.push(button(`Retry failed (${failed.length})`, () => void planAndRun(ctl, failed)));
+      }
+      if (rest.length > 0) {
+        buttons.push(button(`Explain more (${rest.length})`, () => void planAndRun(ctl, rest)));
+      }
+      return h("div", { class: "toolbar" }, buttons);
+    }
+
+    void beginExplain();
+  }
+
+  function explanationNodes(state: SectionState | undefined, label: string): Node[] {
+    if (state === undefined) return [];
+    switch (state.kind) {
+      case "pending":
+        return [h("p", { class: "explain-state", text: "Explaining..." })];
+      case "done":
+        return [
+          h("p", { class: "explain-text" }, renderInline(state.summary)),
+          h("p", { class: "explain-meta" }, [
+            h("span", { class: "badge", text: state.category }),
+            ` AI-generated by ${label}`,
+          ]),
+        ];
+      case "failed":
+        return [h("p", { class: "explain-state bad", text: state.message })];
+      case "skipped":
+        return [
+          h("p", {
+            class: "explain-state",
+            text:
+              state.reason === "excluded"
+                ? "Not sent to the AI provider (excluded file)."
+                : "Not explained (run limit).",
+          }),
+        ];
+    }
   }
 
   async function run(): Promise<void> {
@@ -273,6 +435,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     },
     dispose(): void {
       controller?.abort();
+      stopExplaining();
       if (dialog.open) dialog.close();
       dialog.remove();
     },

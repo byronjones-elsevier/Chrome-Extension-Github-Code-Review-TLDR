@@ -43,7 +43,7 @@ async function sendKeyMessage(message: unknown): Promise<boolean> {
   announce(
     reply === undefined
       ? "The extension did not answer. Reload this page."
-      : `Could not save the key. ${reply.error.message}`,
+      : `Could not complete that. ${reply.error.message}`,
   );
   return false;
 }
@@ -339,6 +339,16 @@ function transferSection(): HTMLElement {
     URL.revokeObjectURL(link.href);
     announce("Exported settings without API keys.");
   });
+  const clearCache = button(
+    "Clear explanation cache",
+    () => {
+      void sendKeyMessage({ type: "clearCache" }).then((ok) => {
+        if (ok) announce("Cleared the explanation cache.");
+      });
+    },
+    undefined,
+    "clear-cache",
+  );
   return h("section", { attrs: { "aria-labelledby": "transfer-h" } }, [
     h("h2", { id: "transfer-h", text: "Export and import" }),
     h("p", {
@@ -349,6 +359,11 @@ function transferSection(): HTMLElement {
       h("label", { class: "btn", attrs: { for: "import-file" }, text: "Import settings" }),
       file,
     ]),
+    h("h2", { id: "cache-h", text: "Explanation cache" }),
+    h("p", {
+      text: "Explanations are kept on this device so reopening a pull request makes no repeat request. They hold summaries only, no code.",
+    }),
+    h("div", { class: "actions" }, [clearCache]),
   ]);
 }
 

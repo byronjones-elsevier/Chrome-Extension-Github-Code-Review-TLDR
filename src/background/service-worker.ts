@@ -1,4 +1,6 @@
 import { failureReply, handleAdminMessage } from "./admin";
+import { createCache, indexedDbStore } from "./cache";
+import { attachLlmPort } from "./explain";
 import { handleMessage } from "./handle-message";
 import { chromeAreas } from "../shared/storage";
 
@@ -30,7 +32,16 @@ const deps = {
   hasPermission: (pattern: string): Promise<boolean> =>
     chrome.permissions.contains({ origins: [pattern] }),
   storageRestricted: () => restricted,
+  cache: createCache(indexedDbStore()),
 };
+
+chrome.runtime.onConnect.addListener((port) =>
+  attachLlmPort(port, {
+    extensionId: deps.extensionId,
+    areas: deps.areas,
+    hasPermission: deps.hasPermission,
+  }),
+);
 
 // The content script cannot read the diff itself: GitHub redirects it to a host
 // without CORS headers (REQ-PAGE-4), so the worker fetches it.
