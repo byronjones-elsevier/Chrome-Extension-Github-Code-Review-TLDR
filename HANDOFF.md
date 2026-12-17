@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-17T17:18:29Z
+Outstanding work only. Last updated: 2026-12-17T18:08:28Z
 
 ## Status
 
@@ -33,9 +33,8 @@ None.
 | --- | --- | --- | --- | --- | --- |
 | H-2 | M2 to M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M1 merge |
 | H-4 | Spike: confirm the Anthropic request needs no browser-access header from the service worker | ENGINEERING.md section 3.6 | Result recorded in section 3.6 | Byron Jones with Claude | M3 |
-| H-9 | Confirm on a real private repository, signed in, that the service worker's `.diff` fetch works (session cookie to github.com, then the redirect to patch-diff.githubusercontent.com) | The e2e run proves it only against a local stand-in (section 11.1.1) | Dialog loads the diff of a private PR; result noted in D-1 | Byron Jones | none |
 | H-10 | Define how hidden blocks are shown inside a section's context lines, and correct section 5.8 (it says the section spans lines 3 to 10, which is wrong once block A is hidden) | M2 hides blocks that can sit next to a visible one | Rule written in section 5.3 or 4.2, example and test agree | Byron Jones with Claude | none |
-| H-11 | Check the button anchors `.pr-review-tools` and `.gh-header-actions` on real GitHub pages | Selectors are from memory; the fixed-position fallback covers a miss | Button sits in the PR header on both views, or the selectors are corrected | Byron Jones | none |
+| H-11 | Find the real header container on signed-in pull request pages and add its selector. Today `.pr-review-tools` and `.gh-header-actions` match only some public pages, so signed-in pages use the fixed bottom-right button | The button should sit in the PR header; the fallback works but can overlap other floating controls | Selector added with a note on which view it targets; the fixed fallback still covers a miss | Byron Jones | none |
 
 ## Decisions needed
 
@@ -45,7 +44,7 @@ None.
 
 ## Known issues, risks, and unverified areas
 
-- The extension has been exercised only against a local stand-in for GitHub (H-9, H-11).
+- The owner confirmed the production build on a private repository (button, diff load). The header anchors are unconfirmed on signed-in pages (H-11).
 - Context lines are fixed at 3 until the settings page exists (M3).
 - The classifier's hide rate on real PRs is unmeasured (ENGINEERING.md 11.2).
 - TypeScript is pinned to 6.0.3 because `typescript-eslint` does not yet support 7.x.
