@@ -85,6 +85,8 @@ summary:focus-visible,
   border-radius: 12px;
   background: var(--bg);
   color: var(--fg);
+  /* Only .body scrolls, so the header and close button stay in view. */
+  overflow: hidden;
 }
 
 .gfd-dialog[data-theme="dark"] {
@@ -112,6 +114,7 @@ summary:focus-visible,
 }
 
 .head {
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -132,7 +135,10 @@ h2 {
 
 .body {
   flex: 1;
+  min-height: 0;
   overflow: auto;
+  /* Contains the visually hidden (absolutely positioned) text, so it scrolls with the content. */
+  position: relative;
   padding: 16px 20px;
 }
 
