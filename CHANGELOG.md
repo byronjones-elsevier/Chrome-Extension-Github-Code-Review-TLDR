@@ -7,6 +7,26 @@ and are not recorded here.
 
 ---
 
+### feat/m1-page-and-diff: button, diff fetch, parser, and unfiltered focused diff dialog
+
+- Branch: `feat/m1-page-and-diff`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-17T17:18:29Z
+- What it did:
+  - Found that GitHub redirects `.diff` to `patch-diff.githubusercontent.com`, which sends no CORS headers, so a content script cannot read it. Moved the fetch to the service worker, added that host permission, and recorded the change in REQ-PAGE-4, 3.4, 3.5, 7.4, and D-1.
+  - Added the unified diff parser, change blocks, section grouping, summary line, and file listings (REQ-DIFF-1 to 6), all pure and free of `chrome.*`.
+  - Added the service-worker diff fetch with a 5 MB streaming cap, redirect and sign-in handling, error mapping, and sender validation.
+  - Added the TL;DR button with Turbo-aware mounting and a fixed-position fallback, and the modal dialog in a shadow root (closed in the shipped build) with keyboard, focus, live-region, and color-mode support.
+  - Added Playwright and axe end-to-end tests against a local HTTPS stand-in for GitHub, with an `--e2e` build that opens shadow roots.
+  - Added the end-to-end steps to the CI workflow.
+  - Made button placement robust after a signed-in test showed no button: anchors must be visible, the fixed fallback applies when they are not, and a debounced DOM observer re-places the button after page re-renders (REQ-PAGE-2, REQ-PAGE-3), with two end-to-end tests.
+  - Accepted `/pull/<n>/changes` as the Files changed view (REQ-PAGE-1), found when a tester's button never appeared.
+- Spec and docs: ENGINEERING.md REQ-PAGE-1 to 6, REQ-DIFF-1 to 6, REQ-UI-1 to 4, sections 3.3 to 3.5, 4.2, 4.4, 6.3, 7.4, 8, 9, 10.1, 11.1.1, D-1, D-5; README; HANDOFF.
+- Verification: typecheck, lint, format check, Markdown lint, unit tests, end-to-end tests including an axe scan of the dialog, build, and `npm audit` pass locally. A test proves the premise: a page-context fetch of the diff URL is blocked. The worker request carried a `SameSite=Lax` cookie in the e2e run. The manually triggered CI workflow, including the end-to-end steps, passed on GitHub for this branch. Verified manually by the owner on a private repository's pull request with the production build: the button appeared at the fixed bottom-right position on the conversation, `/files`, and `/changes` views, and the diff loaded in the dialog. The header anchors work in GitHub's classic UI (button beside "Review changes") but not in its new experience, which uses the fixed fallback. A rule for the new experience's Files changed toolbar (beside the Diff settings gear) was then added from markup the owner supplied; it is tested against a mock of that markup only (HANDOFF H-11).
+- Notes: The worked example in the spec (and its fixture) had hunk counts that disagreed with its body; the parser exposed it. Both are fixed and a test now ties the spec example to the fixture. The first e2e run browsed real github.com because a system proxy bypassed the host mapping; `--no-proxy-server` fixed it. Items moved to HANDOFF: H-9, H-10, H-11.
+
+---
+
 ### feat/m0-scaffold: TypeScript, Vite, lint, test, CI, and manifest scaffold
 
 - Branch: `feat/m0-scaffold`, base `main`

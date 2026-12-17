@@ -5,7 +5,7 @@ only materially relevant changes (formatting, comment-only, import reordering,
 and pure moves or renames are hidden but one click away) and adds an
 AI-generated explanation to each remaining section, in a dialog on the PR page.
 
-Status: scaffold only (milestone M0); the product features are not built yet.
+Status: milestones M0 (scaffold) and M1 (button, diff fetch, parser, dialog) are built. Filtering and AI explanations are not built yet.
 
 ## Highlights
 
@@ -30,6 +30,7 @@ Requires Node 24 or later.
 npm ci
 npm run build      # typecheck, then bundle into dist/
 npm test           # unit tests
+npm run test:e2e   # end-to-end tests (first run: npx playwright install chromium)
 npm run package    # zip dist/ for distribution
 ```
 

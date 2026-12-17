@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffUrl, parsePullRoute } from "../../src/content/route";
+import { diffUrl, parsePullRoute } from "../../src/shared/route";
 
 describe("parsePullRoute", () => {
   it("recognizes the conversation view", () => {
@@ -16,6 +16,11 @@ describe("parsePullRoute", () => {
     expect(parsePullRoute("/octo/repo/pull/7/files/")?.view).toBe("files");
   });
 
+  it("recognizes /changes, GitHub's newer name for the files view", () => {
+    expect(parsePullRoute("/octo/repo/pull/7/changes")?.view).toBe("files");
+    expect(parsePullRoute("/octo/repo/pull/7/changes/")?.view).toBe("files");
+  });
+
   it.each([
     "/octo/repo",
     "/octo/repo/pulls",
@@ -25,6 +30,7 @@ describe("parsePullRoute", () => {
     "/octo/repo/pull/7/commits",
     "/octo/repo/pull/7/commits/abcdef0",
     "/octo/repo/pull/7/files/abcdef0..1234567",
+    "/octo/repo/pull/7/changes/abcdef0..1234567",
     "/octo/repo/issues/7",
     "",
   ])("rejects %j", (pathname) => {

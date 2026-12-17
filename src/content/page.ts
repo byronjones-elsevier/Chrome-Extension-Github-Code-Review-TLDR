@@ -1,0 +1,178 @@
+import { PRODUCT_NAME } from "../shared/constants";
+import { parsePullRoute, type PullRoute } from "../shared/route";
+import { createDialog, type Dialog } from "../ui/dialog";
+import { h } from "../ui/dom";
+import styles from "../ui/styles.css?inline";
+import { loadFocusedDiff } from "./load";
+
+const HOST_ID = "gfd-host";
+/** How the host is inserted relative to the element a rule finds. */
+interface AnchorRule {
+  selector: string;
+  /** The element the host goes next to or into; null when the match has none. */
+  container: (match: Element) => Element | null;
+  insert: "prepend" | "before";
+}
+
+interface FoundAnchor {
+  container: Element;
+  insert: AnchorRule["insert"];
+}
+
+/**
+ * Preferred places for the button, tried in order (REQ-PAGE-2). The first two
+ * are GitHub's classic header; the last is the new experience, where class
+ * names are generated, so it is found through a stable telemetry attribute and
+ * the host goes just before the gear button's container.
+ */
+const ANCHORS: AnchorRule[] = [
+  { selector: ".pr-review-tools", container: (match) => match, insert: "prepend" },
+  { selector: ".gh-header-actions", container: (match) => match, insert: "prepend" },
+  {
+    selector: '[data-telemetry-action="pull_requests.diff_settings.open_menu"]',
+    container: (match) => match.parentElement,
+    insert: "before",
+  },
+];
+
+interface Mounted {
+  route: PullRoute;
+  host: HTMLElement;
+  dialog: Dialog;
+}
+
+let mounted: Mounted | null = null;
+
+/** Anchors where the host was placed but stayed invisible, so they are not tried again. */
+const rejected = new WeakSet<Element>();
+
+function isShown(element: Element): boolean {
+  return (
+    element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true })
+  );
+}
+
+/** The first preferred anchor that is on screen. Hidden copies, such as a sticky header, are skipped. */
+function findVisibleAnchor(): FoundAnchor | null {
+  for (const rule of ANCHORS) {
+    for (const match of document.querySelectorAll(rule.selector)) {
+      const container = rule.container(match);
+      if (container !== null && !rejected.has(container) && isShown(container)) {
+        return { container, insert: rule.insert };
+      }
+    }
+  }
+  return null;
+}
+
+function sameRoute(a: PullRoute, b: PullRoute): boolean {
+  return a.owner === b.owner && a.repo === b.repo && a.number === b.number;
+}
+
+function pullTitle(route: PullRoute): string {
+  const text = document.querySelector(".js-issue-title")?.textContent?.trim();
+  return text !== undefined && text !== "" ? text : `pull request ${route.number}`;
+}
+
+let observer: MutationObserver | null = null;
+let checkTimer: ReturnType<typeof setTimeout> | undefined;
+
+function observe(): void {
+  observer?.disconnect();
+  observer?.observe(document.body, { childList: true, subtree: true });
+}
+
+/**
+ * Places the host in a visible anchor, or fixed at the corner (REQ-PAGE-2). Our own
+ * DOM changes are made while the observer is paused so they do not retrigger it.
+ */
+function place(host: HTMLElement): void {
+  observer?.disconnect();
+  const anchor = findVisibleAnchor();
+  let placed = false;
+  if (anchor !== null) {
+    host.classList.remove("fixed");
+    if (anchor.insert === "prepend") anchor.container.prepend(host);
+    else anchor.container.before(host);
+    placed = isShown(host);
+    if (!placed) rejected.add(anchor.container);
+  }
+  if (!placed) {
+    host.classList.add("fixed");
+    document.body.append(host);
+  }
+  observe();
+}
+
+/** Re-places the button when the page removed it, hid it, or revealed a better anchor. */
+function ensurePlaced(): void {
+  if (mounted === null || mounted.dialog.isOpen()) return;
+  const { host } = mounted;
+  const fixed = host.classList.contains("fixed");
+  if (!host.isConnected || !isShown(host) || (fixed && findVisibleAnchor() !== null)) {
+    place(host);
+  }
+}
+
+function scheduleCheck(): void {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(ensurePlaced, 250);
+}
+
+function mount(route: PullRoute): void {
+  document.getElementById(HOST_ID)?.remove();
+  const host = document.createElement("div");
+  host.id = HOST_ID;
+  const root = host.attachShadow({ mode: __GFD_SHADOW_MODE__ });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(styles);
+  root.adoptedStyleSheets = [sheet];
+
+  const dialog = createDialog(root, {
+    route,
+    title: pullTitle(route),
+    load: (signal) => loadFocusedDiff(route, signal),
+  });
+  const button = h("button", {
+    class: "open-btn",
+    text: "TL;DR",
+    attrs: { type: "button", "aria-label": `TL;DR: open ${PRODUCT_NAME}` },
+  });
+  button.addEventListener("click", () => dialog.open());
+  root.append(button);
+  mounted = { route, host, dialog };
+  observer = new MutationObserver(scheduleCheck);
+  place(host);
+}
+
+function teardown(): void {
+  clearTimeout(checkTimer);
+  observer?.disconnect();
+  observer = null;
+  mounted?.dialog.dispose();
+  mounted?.host.remove();
+  mounted = null;
+}
+
+/** Re-evaluates the route and keeps exactly one button on PR pages (REQ-PAGE-3). */
+function evaluate(): void {
+  const route = parsePullRoute(location.pathname);
+  if (route === null) {
+    teardown();
+    return;
+  }
+  if (mounted !== null && sameRoute(mounted.route, route)) {
+    // A Turbo render may have replaced <body>, so the observer must follow it.
+    observe();
+    ensurePlaced();
+    return;
+  }
+  teardown();
+  mount(route);
+}
+
+export function startPage(): void {
+  for (const type of ["turbo:load", "turbo:render"]) document.addEventListener(type, evaluate);
+  window.addEventListener("popstate", () => setTimeout(evaluate, 0));
+  evaluate();
+}

@@ -1,6 +1,7 @@
 // Builds the extension into dist/: background worker (ES module), content
 // script (classic IIFE, as content scripts cannot be modules), options page,
-// icons, and the manifest. Pass --watch to rebuild on change.
+// icons, and the manifest. Pass --watch to rebuild on change, or --e2e for the
+// test build (dist-e2e/, open shadow roots).
 import { build } from "vite";
 import { watch as watchPath } from "node:fs";
 import { copyFile, cp, mkdir, rm } from "node:fs/promises";
@@ -8,7 +9,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const dist = path.join(root, "dist");
+const e2e = process.argv.includes("--e2e");
+const dist = path.join(root, e2e ? "dist-e2e" : "dist");
+// Only the e2e build opens shadow roots, so Playwright can query the dialog.
+const define = { __GFD_SHADOW_MODE__: JSON.stringify(e2e ? "open" : "closed") };
 const watch = process.argv.includes("--watch") ? {} : null;
 
 function buildScript(name, entry, format) {
@@ -16,6 +20,7 @@ function buildScript(name, entry, format) {
     configFile: false,
     root,
     logLevel: "warn",
+    define,
     build: {
       outDir: dist,
       emptyOutDir: false,

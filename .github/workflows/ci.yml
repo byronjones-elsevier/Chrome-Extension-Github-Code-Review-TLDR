@@ -36,6 +36,8 @@ jobs:
       - run: npm run format:check
       - run: npm run lint:md
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - run: npm run build
       - run: npm audit --omit=dev
       - run: npm run package
