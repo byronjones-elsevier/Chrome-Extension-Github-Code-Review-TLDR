@@ -5,10 +5,12 @@ export interface PullRoute {
   view: "conversation" | "files";
 }
 
-const PULL_PATH = /^\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9][0-9]*)(\/files)?\/?$/;
+const PULL_PATH =
+  /^\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9][0-9]*)(\/files|\/changes)?\/?$/;
 
 /**
  * Recognizes the two pull request views the extension supports (REQ-PAGE-1).
+ * GitHub's newer Files changed view uses `/changes` as well as `/files`.
  * Commit-range and per-commit views are non-goals, so they return null.
  */
 export function parsePullRoute(pathname: string): PullRoute | null {

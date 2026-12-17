@@ -197,3 +197,11 @@ test("restores the button when the page re-renders its header (REQ-PAGE-3)", asy
   await expect(page.locator("#gfd-host")).toHaveCount(1);
   await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
 });
+
+test("mounts on the /changes view of a pull request (REQ-PAGE-1)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/changes");
+  await expect(page.locator("#gfd-host")).toHaveCount(1);
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  await expect(page.locator(".summary")).toBeVisible();
+});

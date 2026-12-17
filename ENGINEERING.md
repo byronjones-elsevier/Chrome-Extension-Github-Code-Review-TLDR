@@ -60,11 +60,13 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
 ### 2.1 Page integration (REQ-PAGE)
 
 - REQ-PAGE-1: The content script MUST act only on
-  `https://github.com/<owner>/<repo>/pull/<n>` and `.../pull/<n>/files`, each
+  `https://github.com/<owner>/<repo>/pull/<n>` and the Files changed view,
+  `.../pull/<n>/files` or `.../pull/<n>/changes` (GitHub's newer name), each
   with an optional trailing slash, where `<n>` is a positive integer without
   leading zeros. The manifest match is the broader `/pull/*`, so the script MUST
   check the route itself (`parsePullRoute`) and ignore commit and commit-range
-  views such as `/pull/<n>/commits/<sha>` and `/pull/<n>/files/<a>..<b>`.
+  views such as `/pull/<n>/commits/<sha>` and `/pull/<n>/files/<a>..<b>` (and
+  likewise `/changes/<a>..<b>`).
 - REQ-PAGE-2: The extension MUST add a button labeled "TL;DR" to the PR header
   action area. If no preferred anchor is present and visible (a hidden copy,
   such as a sticky header, does not count), or the button is still invisible
