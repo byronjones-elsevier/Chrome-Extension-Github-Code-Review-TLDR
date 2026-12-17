@@ -16,6 +16,7 @@ and are not recorded here.
   - Added `Makefile` following `agents/makefile.md` (copied into `agents/`, routed from `AGENTS.md`): help, `deps`, `build`, `dev`, `check`, unit and e2e tests, `release/package`, `release/checksums`, `release/verify`, `libs-version`, `sbom`, and `ci/*` targets.
   - Added `scripts/libs-version.sh`, `scripts/sbom.sh`, and `scripts/verify-package.sh`; `scripts/package.mjs` honors `OUT_DIR`; `artifacts/` is ignored.
   - Added `@cyclonedx/cyclonedx-npm` 7.0.1 as a pinned dev dependency.
+  - Review fixes (Copilot): `PROJECT_NAME`, `DIST_DIR`, and `E2E_DIR` are fixed (`override`) because the build and package scripts hard-code those names, so a command-line value can no longer make the Makefile report or hash files that were never made; `sbom/install` reinstalls with dev tools when the SBOM tool is missing. Two findings on `agents/makefile.md` (path validation before `rm`, applying `CONFIRM` before cleanup runs) concern the owner's source guide and are left to its source in `~/.agents`; the project copy stays a snapshot.
 - Spec and docs: ENGINEERING.md section 10.1; README; HANDOFF (H-16, H-17).
 - Verification: `make check`, `libs-version`, `release/verify`, `sbom`, and a failing `guard/env-` run behave as expected. Not run: `ci/*`, `build/e2e`, `deps/browsers`, the e2e `make` path.
 - Notes: `clean`, `distclean`, and `purge` were left out because their recursive deletion is denied to the agent (H-16).

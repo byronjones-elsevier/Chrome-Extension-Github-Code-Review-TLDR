@@ -23,13 +23,14 @@ guard/env-%:
 # ----------------------------------------------------------------------
 # 2. Environment & Variable Definitions
 # ----------------------------------------------------------------------
-# Identity
-PROJECT_NAME ?= github-focused-diff
+# Identity. The build and package scripts fix these names, so they cannot be
+# overridden from the command line; only the artifact locations can.
+override PROJECT_NAME := github-focused-diff
 VERSION := $(shell node -p "require('./package.json').version" 2>/dev/null || echo unknown)
 
 # Directories
-DIST_DIR ?= dist
-E2E_DIR ?= dist-e2e
+override DIST_DIR := dist
+override E2E_DIR := dist-e2e
 ARTIFACT_DIR ?= artifacts
 SBOM_DIR ?= $(ARTIFACT_DIR)/sbom
 
@@ -188,7 +189,8 @@ sbom: sbom/install
 
 ## Restore the pinned SBOM tool (a dev dependency, installed by npm ci)
 sbom/install: deps
-	@test -x node_modules/.bin/cyclonedx-npm || { echo "ERROR: cyclonedx-npm is missing; run 'make deps'."; exit 1; }
+	@test -x node_modules/.bin/cyclonedx-npm || { echo "cyclonedx-npm is missing (dependencies were installed without dev tools); reinstalling with dev tools."; $(NPM) ci --include=dev; }
+	@test -x node_modules/.bin/cyclonedx-npm || { echo "ERROR: cyclonedx-npm is still missing after npm ci."; exit 1; }
 
 # ----------------------------------------------------------------------
 # 10. CI/CD Strict Pipelines
