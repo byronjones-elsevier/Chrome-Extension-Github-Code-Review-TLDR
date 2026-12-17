@@ -1,23 +1,21 @@
-# ENGINEERING: PR TL;DR Focused Diff
+# ENGINEERING: GitHub Focused Diff
 
 | Field | Value |
 | --- | --- |
-| Status | Draft 0.1, design review. No code exists yet |
+| Status | Draft 0.2, design approved by owner. No code exists yet |
 | Last reviewed against code | Not applicable (2026-12-17T00:00:00Z, design only) |
 | Base branch | `main` |
 | Audience | Engineers and agents who will build, review, and maintain the extension |
 
 This is the primary specification. Where code, `README.md`, or any other
 document disagrees with it, that is a defect to resolve in the same change set.
-Requirement words (MUST, SHOULD, MAY) follow RFC 2119. Items marked
-"Proposed" in section 12 are defaults chosen by the author and await owner
-confirmation.
+Requirement words (MUST, SHOULD, MAY) follow RFC 2119.
 
 ## 1. Overview
 
 ### 1.1 Purpose
 
-PR TL;DR is a Google Chrome extension (Manifest V3) for GitHub pull requests on
+GitHub Focused Diff is a Google Chrome extension (Manifest V3) for GitHub pull requests on
 `github.com`. It builds a focused diff of a pull request that shows only the
 changed regions that are materially relevant, hides changes that cannot affect
 behavior or meaning (formatting, import order, comments, pure moves and
@@ -227,9 +225,11 @@ settings. Precedence when several match is given in section 5.4.
   reads keys. Keys MUST NOT appear in messages to content scripts, logs,
   errors, exports, or the DOM. The options page shows only a masked value and
   supports replace and delete.
-- REQ-SEC-5 (key persistence): A per-provider setting `keyPersistence` is
-  `persistent` (default, `storage.local`) or `session` (`storage.session`,
-  cleared when the browser closes).
+- REQ-SEC-5 (key persistence): Each provider form has a checkbox "Remember API
+  key on this device", checked by default. Checked stores the key with
+  `keyPersistence: "persistent"` (`storage.local`). Unchecked stores it with
+  `keyPersistence: "session"` (`storage.session`, cleared when the browser
+  closes), and the dialog asks for the key again when it is missing.
 - REQ-SEC-6 (network allowlist): The only destinations are `github.com` and
   origins the user has granted for configured providers. The extension page CSP
   enforces this ceiling (section 7.4).
@@ -387,7 +387,7 @@ The manifest is the permission contract. A spec test (section 11.3) compares
 ```json
 {
   "manifest_version": 3,
-  "name": "PR TL;DR Focused Diff",
+  "name": "GitHub Focused Diff",
   "version": "0.1.0",
   "minimum_chrome_version": "120",
   "permissions": ["storage"],
@@ -406,7 +406,7 @@ The manifest is the permission contract. A spec test (section 11.3) compares
     }
   ],
   "options_ui": { "page": "options.html", "open_in_tab": true },
-  "action": { "default_title": "PR TL;DR settings" },
+  "action": { "default_title": "GitHub Focused Diff settings" },
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"
   }
@@ -528,7 +528,7 @@ Singular files: `1 file`. Pluralization of "block" follows the same rule.
 
 ### 4.5 Cache
 
-IndexedDB database `pr-tldr-cache`, store `explanations`, key
+IndexedDB database `focused-diff-cache`, store `explanations`, key
 `sha256(providerKind | model | promptVersion | explainLanguage | detail | section normalized text)`.
 Value: `{summary, category, createdAt}`. It stores no code. Cap 20 MB or 5,000
 entries, least recently used evicted. "Clear cache" on the options page. The
@@ -538,7 +538,7 @@ explanations across PRs and head SHAs.
 ### 4.6 Layout and naming
 
 Repository file map is in section 6.3. Build output is `dist/` (gitignored) and
-the release artifact is `pr-tldr-<version>.zip`.
+the release artifact is `github-focused-diff-<version>.zip`.
 
 ## 5. Behavior and algorithms
 
@@ -914,7 +914,7 @@ pure, and fully tested here, and the runtime bundle stays dependency-light
 | `npm test` | Vitest unit tests |
 | `npm run test:e2e` | Playwright with `dist/` loaded |
 | `npm run lint:md` | `npx --yes markdownlint-cli2 '**/*.md' '#node_modules/**' '#.git/**'` |
-| `npm run package` | Zip `dist/` to `pr-tldr-<version>.zip` |
+| `npm run package` | Zip `dist/` to `github-focused-diff-<version>.zip` |
 
 Load the unpacked extension from `dist/` at `chrome://extensions`.
 
@@ -1060,7 +1060,7 @@ recoverable (REQ-FILT-7).
 Rationale: usable immediately, usable offline from providers, and AI failure is
 isolated.
 
-**D-11: Consent per repository, default `ask`. Proposed.** Rationale: the
+**D-11: Consent per repository, default `ask`.** Confirmed by owner. Rationale: the
 sensitive case is private work code reaching third parties. Rejected: global
 opt-in only (too coarse), none (the owner chose "any provider, with
 safeguards").
@@ -1076,16 +1076,16 @@ All GitHub URLs are built by one `githubHosts` helper so configurable
 GitHub Enterprise hosts (optional host permission plus dynamic content-script
 registration) can be added without redesign.
 
-**D-15: Key persistence is `persistent` by default, `session` optional.
-Proposed.** Rationale: convenience by default, with a stricter option for users
+**D-15: Key persistence is `persistent` by default, with a per-provider
+"Remember API key" opt-out (`session`).** Confirmed by owner. Rationale: convenience by default, with a stricter option for users
 who dislike keys at rest. Rejected: passphrase encryption of stored keys in v1
 (a passphrase prompt each session approximates `session` persistence with more
 UI, and local malware can still read memory).
 
-**D-16: Product name "PR TL;DR Focused Diff". Proposed.** Changeable before
-first release.
+**D-16: Product name "GitHub Focused Diff".** Chosen by owner. The dialog
+button keeps the label "TL;DR".
 
-**D-17: Chrome 120 minimum. Proposed.** Gives `storage.session`,
+**D-17: Chrome 120 minimum.** Confirmed by owner. Gives `storage.session`,
 `setAccessLevel`, and mature MV3 service worker behavior.
 
 **D-18: Comment-only hiding is on by default, with the transparency toggle.**
