@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="GitHub Focused Diff">
+  <!-- Document with a diff: removed (red), added (green), unchanged (gray) -->
+  <rect x="10" y="8" width="80" height="106" rx="10" fill="#f6f8fa" stroke="#57606a" stroke-width="6"/>
+  <rect x="22" y="24" width="56" height="13" rx="3" fill="#cf222e"/>
+  <rect x="22" y="44" width="56" height="13" rx="3" fill="#1a7f37"/>
+  <rect x="22" y="64" width="56" height="13" rx="3" fill="#8c959f"/>
+  <rect x="22" y="84" width="40" height="13" rx="3" fill="#8c959f"/>
+  <!-- Magnifying glass over the lower right of the document -->
+  <line x1="104" y1="98" x2="119" y2="113" stroke="#0969da" stroke-width="13" stroke-linecap="round"/>
+  <circle cx="82" cy="76" r="27" fill="#ffffff" fill-opacity="0.55" stroke="#0969da" stroke-width="9"/>
+</svg>

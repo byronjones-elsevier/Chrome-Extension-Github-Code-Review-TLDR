@@ -5,7 +5,7 @@ only materially relevant changes (formatting, comment-only, import reordering,
 and pure moves or renames are hidden but one click away) and adds an
 AI-generated explanation to each remaining section, in a dialog on the PR page.
 
-Status: design complete, implementation not started.
+Status: scaffold only (milestone M0); the product features are not built yet.
 
 ## Highlights
 
@@ -24,5 +24,19 @@ Status: design complete, implementation not started.
 
 ## Build and install
 
-Not available yet. Planned commands are in `ENGINEERING.md` section 10; load the
-built `dist/` folder at `chrome://extensions` with Developer mode on.
+Requires Node 24 or later.
+
+```bash
+npm ci
+npm run build      # typecheck, then bundle into dist/
+npm test           # unit tests
+npm run package    # zip dist/ for distribution
+```
+
+Load the built `dist/` folder at `chrome://extensions` with Developer mode on
+and choose "Load unpacked". All scripts are listed in `ENGINEERING.md`
+section 10.1.
+
+## License
+
+[MIT](LICENSE)
