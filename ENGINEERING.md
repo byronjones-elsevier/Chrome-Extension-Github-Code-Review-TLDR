@@ -1216,7 +1216,8 @@ Load the unpacked extension from `dist/` at `chrome://extensions`.
 
 The workflow `.github/workflows/ci.yml` is manual by default (`githubactions.md`):
 it always supports `workflow_dispatch`, and the `push` and `pull_request`
-triggers only run when the repository variable `AUTO_CI` is `true`. A run
+triggers only run when the repository variable `AUTO_CI` is `true`. The owner
+has set it to `true`; unsetting it returns the workflow to manual runs. A run
 runs `make ci/all`: install with `npm ci`, format check, typecheck, lint,
 Markdown lint, unit and end-to-end tests, build, `npm audit --omit=dev`,
 package, checksum, SBOM, zip verification, and an install of the zip on a fresh

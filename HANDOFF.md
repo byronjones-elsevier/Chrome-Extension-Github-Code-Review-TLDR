@@ -1,12 +1,12 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T09:00:00Z
+Outstanding work only. Last updated: 2026-12-18T10:00:00Z
 
 ## Status
 
 - In flight: none. The M6 branch completes its task.
 - Verified 2026-12-17T23:59:00Z: `make check`, `make test/package`, `make test/e2e`, `make build`, and `npm audit` pass locally.
-- `AUTO_CI` is unset, so CI runs only when started manually.
+- `AUTO_CI` is `true` (repository variable), so CI runs on every push and pull request as well as on demand.
 
 ## Resume here
 
@@ -25,9 +25,7 @@ None.
 
 ## Decisions needed
 
-- Enable automatic CI? Options: keep manual (current, per `githubactions.md`), or
-  set the repository variable `AUTO_CI` to `true`. Recommendation: enable it
-  now that the CI run on this branch is green.
+None.
 
 ## Known issues, risks, and unverified areas
 

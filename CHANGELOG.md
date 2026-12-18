@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### chore/enable-auto-ci: run CI on every push and pull request
+
+- Branch: `chore/enable-auto-ci`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, approver); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T10:00:00Z
+- What it did:
+  - On the owner's decision, the repository variable `AUTO_CI` is now `true`, so `ci.yml` runs on every push and pull request as well as on demand. No workflow file changed.
+  - HANDOFF no longer lists the decision; ENGINEERING.md 10.2 records the setting and how to undo it.
+- Spec and docs: ENGINEERING.md section 10.2; HANDOFF.
+- Verification: the variable was read back after it was set. Markdown lint and the format check pass. The first automatic run is this branch's own pull request.
+- Notes: the CI workflow has not run on GitHub with `make ci/all` since the Makefile became its entry point, so the first automatic run may fail for reasons that tests here could not show; check its log.
+
+---
+
 ### docs/h11-confirmed: record the Conversation placement check
 
 - Branch: `docs/h11-confirmed`, base `main`
