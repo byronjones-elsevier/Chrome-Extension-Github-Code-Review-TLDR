@@ -374,6 +374,10 @@ tr.hiddenlabel td {
   border-radius: 10px;
 }
 
+.explain .badge.priority {
+  font-weight: 600;
+}
+
 .explain-extra:empty {
   display: none;
 }

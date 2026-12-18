@@ -19,6 +19,8 @@ export const explanationSchema = z.object({
   sectionId: z.string(),
   summary: z.string().min(1).max(600),
   category: z.enum(CATEGORIES),
+  /** How closely a person should review the section, 1 (least) to 5 (most). Only asked for when ranking is on. */
+  priority: z.number().int().min(1).max(5).optional().catch(undefined),
 });
 export type Explanation = z.infer<typeof explanationSchema>;
 
@@ -40,6 +42,29 @@ export const OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
           category: { type: "string", enum: [...CATEGORIES] },
         },
         required: ["sectionId", "summary", "category"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["explanations"],
+  additionalProperties: false,
+};
+
+/** The schema for a ranking run: the same, with a required `priority` from 1 to 5. */
+export const RANKED_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    explanations: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          sectionId: { type: "string" },
+          summary: { type: "string" },
+          category: { type: "string", enum: [...CATEGORIES] },
+          priority: { type: "integer", enum: [1, 2, 3, 4, 5] },
+        },
+        required: ["sectionId", "summary", "category", "priority"],
         additionalProperties: false,
       },
     },

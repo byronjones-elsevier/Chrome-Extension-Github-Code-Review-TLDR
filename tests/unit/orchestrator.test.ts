@@ -40,6 +40,7 @@ const config: ExplainConfig = {
   model: "m",
   language: "English",
   detail: "standard",
+  rankByPriority: false,
   redactSecrets: true,
   excludeGlobs: ["**/.env"],
   maxSectionsPerRun: 200,
@@ -152,6 +153,66 @@ describe("planExplanations", () => {
     );
     expect(plan.states.get("3")).toEqual({ kind: "skipped", reason: "limit" });
     expect(plan.estimate.sections).toBe(2);
+  });
+});
+
+describe("review priority ranking", () => {
+  const rated = (
+    priorities: Record<string, unknown>,
+  ): ((request: { system: string; user: string; ranked?: boolean }) => Promise<ExplainReply>) => {
+    return (request) => {
+      const ids = [...request.user.matchAll(/Section id: (\w+)/g)].map((m) => m[1]!);
+      return Promise.resolve<ExplainReply>({
+        ok: true,
+        result: {
+          explanations: ids.map((id, i) => ({
+            sectionId: id,
+            summary: `About ${id}`,
+            category: "logic",
+            priority: priorities[String(i)] ?? 3,
+          })),
+        },
+      });
+    };
+  };
+
+  it("asks for a priority only when ranking is on, and says how to rate in the prompt", async () => {
+    const ranked = { ...config, rankByPriority: true };
+    for (const [cfg, want] of [
+      [config, false],
+      [ranked, true],
+    ] as const) {
+      const explain = vi.fn(rated({}));
+      const d = { explain, cache: memoryCache() };
+      await run(await planExplanations([section("a.ts", "1", "x")], cfg, d), d, undefined, cfg);
+      const request = explain.mock.calls[0]![0];
+      expect(request.ranked === true).toBe(want);
+      expect(request.system.includes("priority from 1 to 5")).toBe(want);
+    }
+  });
+
+  it("keeps the priority in the state and the cache, and reuses it", async () => {
+    const ranked = { ...config, rankByPriority: true };
+    const cache = memoryCache();
+    const d = { explain: vi.fn(rated({ "0": 5 })), cache };
+    const s = section("a.ts", "1", "x");
+    const seen = await run(await planExplanations([s], ranked, d), d, undefined, ranked);
+    expect(seen.get("1")).toMatchObject({ kind: "done", priority: 5 });
+    expect(Object.values(cache.store)[0]).toMatchObject({ priority: 5 });
+
+    const again = await planExplanations([s], ranked, d);
+    expect(again.states.get("1")).toMatchObject({ kind: "done", priority: 5 });
+  });
+
+  it("does not reuse an unranked explanation for a ranking run, or keep a priority it did not ask for", async () => {
+    const cache = memoryCache();
+    const d = { explain: vi.fn(rated({ "0": 4 })), cache };
+    const s = section("a.ts", "1", "x");
+    const plain = await run(await planExplanations([s], config, d), d);
+    // The model volunteered a priority; with ranking off it is dropped, not cached.
+    expect(plain.get("1")).not.toHaveProperty("priority");
+    const ranking = await planExplanations([s], { ...config, rankByPriority: true }, d);
+    expect(ranking.states.get("1")).toMatchObject({ kind: "pending" });
   });
 });
 

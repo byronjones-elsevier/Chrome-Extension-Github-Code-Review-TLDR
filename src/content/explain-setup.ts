@@ -35,6 +35,7 @@ export async function createExplainController(
     maxOutputTokens: active.maxOutputTokens,
     language: settings.explain.language,
     detail: settings.explain.detail,
+    rankByPriority: settings.explain.rankByPriority,
     redactSecrets: settings.privacy.redactSecrets,
     excludeGlobs: settings.privacy.excludeGlobs,
     maxSectionsPerRun: settings.limits.maxSectionsPerRun,
@@ -48,6 +49,7 @@ export async function createExplainController(
   const deps: ExplainDeps = { explain: client.explain, cache: cacheClient };
   return {
     label: `${active.name} (${active.model})`,
+    rankByPriority: settings.explain.rankByPriority,
     pullContext: pullContextOf(config, {
       title: settings.privacy.includePrTitle,
       description: settings.privacy.includePrDescription,

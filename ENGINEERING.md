@@ -244,6 +244,14 @@ settings. Precedence when several match is given in section 5.4.
   section count when no request is open. Each request sent is also logged
   (REQ-UI-7). The extension does not stream replies, so this reports waiting,
   not how far the model has got.
+- REQ-UI-10: With "Rank sections by review priority" on (off by default), each
+  explanation MUST show "Review priority N/5", and the dialog MUST list the
+  sections highest priority first, ties and unrated sections in page order,
+  once the cached or new explanations are in (not while they arrive, so the
+  list does not move under the reader). A "Sort by review priority" toggle
+  button (`aria-pressed`) MUST appear once any section has a priority and switch
+  between that order and page order; moving the sections keeps which are open.
+  The change is announced in the status line and recorded in the activity log.
 - REQ-UI-9: The dialog MUST show what each request carries from the pull
   request page: a "Pull request context sent with each request" disclosure with
   the title and the description as they are sent (redacted when redaction is on,
@@ -369,6 +377,7 @@ interface Settings {
   explain: {
     language: string;                        // default "English", 1..40 chars
     detail: "brief" | "standard";            // default "standard"
+    rankByPriority: boolean;                 // default false
   };
   limits: {
     concurrency: number;                     // default 3, range 1..8
@@ -635,12 +644,25 @@ const Explanation = z.object({
   sectionId: z.string(),
   summary: z.string().min(1).max(600),
   category: z.enum(["logic","api","config","dependency","test","docs","build","other"]),
+  priority: z.number().int().min(1).max(5).optional().catch(undefined), // ranking runs only
 });
 const Result = z.object({ explanations: z.array(Explanation) });
 ```
 
 Every requested `sectionId` MUST appear exactly once. Missing ids trigger the
 repair retry for those sections only. Unknown ids are discarded.
+
+When `explain.rankByPriority` is on, the system prompt adds a rating rule (an
+absolute scale from 1, comments or mechanical changes, to 5, security, data loss,
+money, concurrency, or risky public behavior), the request carries `ranked: true`,
+and the worker sends a second JSON schema in which `priority` is an integer from 1
+to 5 and required. An invalid priority drops only the priority, not the
+explanation; a section the model did not rate sorts after the rated ones. The
+priority is cached with the explanation, and a ranking run's cache key carries a
+`rank:1` part, so an entry made without ranking is never reused for it and a
+priority is never cached from a run that did not ask for one. Each request rates
+only its own sections (a batch is one file's sections), so the scale is absolute
+in the prompt but approximate across files.
 
 ### 4.4 Output: dialog summary line
 

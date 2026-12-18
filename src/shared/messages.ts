@@ -61,6 +61,7 @@ export const pageMessageSchema = z.discriminatedUnion("type", [
             "build",
             "other",
           ]),
+          priority: z.number().int().min(1).max(5).optional(),
         }),
       )
       .refine((entries) => Object.keys(entries).length <= 1000),
@@ -96,6 +97,8 @@ export const portMessageSchema = z.discriminatedUnion("type", [
     system: z.string().max(20_000),
     user: z.string().max(2_000_000),
     schemaName: z.literal("report_explanations"),
+    /** Ask for a review priority on every explanation; picks the ranking schema. */
+    ranked: z.boolean().optional(),
   }),
   z.object({ type: z.literal("cancel"), requestId: z.string().min(1).max(64) }),
   z.object({ type: z.literal("ping") }),
@@ -124,7 +127,7 @@ export type ProvidersResponse = {
 };
 export type CacheGetResponse = {
   ok: true;
-  entries: Record<string, { summary: string; category: string }>;
+  entries: Record<string, { summary: string; category: string; priority?: number }>;
 };
 export type ConsentStatusResponse = { ok: true } & ConsentState;
 export type ConsentListResponse = { ok: true; repos: Record<string, "allow" | "deny"> };

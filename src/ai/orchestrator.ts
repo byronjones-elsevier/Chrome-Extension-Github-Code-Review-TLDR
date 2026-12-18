@@ -30,13 +30,15 @@ const PROVIDER_WIDE = new Set([
 
 export type SectionState =
   | { kind: "pending" }
-  | { kind: "done"; summary: string; category: ExplanationCategory }
+  | { kind: "done"; summary: string; category: ExplanationCategory; priority?: number }
   | { kind: "failed"; message: string }
   | { kind: "skipped"; reason: "limit" | "excluded" };
 
 export interface CachedExplanation {
   summary: string;
   category: ExplanationCategory;
+  /** Review priority 1 to 5, present only for explanations made with ranking on. */
+  priority?: number | undefined;
 }
 
 export interface ExplainCache {
@@ -49,7 +51,10 @@ export type ExplainReply =
 
 export interface ExplainDeps {
   /** Sends one request through the service worker. Never throws; a failure is a reply. */
-  explain(request: { system: string; user: string }, signal: AbortSignal): Promise<ExplainReply>;
+  explain(
+    request: { system: string; user: string; ranked?: boolean },
+    signal: AbortSignal,
+  ): Promise<ExplainReply>;
   cache: ExplainCache;
 }
 
@@ -68,6 +73,8 @@ export interface ExplainConfig {
   maxSectionsPerRun: number;
   maxInputTokensPerRequest: number;
   concurrency: number;
+  /** Ask the model to rate each section's review priority from 1 to 5. */
+  rankByPriority: boolean;
   /** The pull request title, or undefined when it should not be sent. */
   title?: string | undefined;
   /** The pull request description, or undefined when it should not be sent. */
@@ -263,6 +270,8 @@ export async function planExplanations(
         // the prompt, so an explanation made with different ones must not be reused.
         ...(title === undefined ? [] : [`title:${title}`]),
         ...(description === undefined ? [] : [`description:${description}`]),
+        // Entries made without ranking carry no priority, so a ranking run must not reuse them.
+        ...(config.rankByPriority ? ["rank:1"] : []),
       ].join("\0"),
     );
     items.push({
@@ -280,7 +289,12 @@ export async function planExplanations(
   for (const item of items) {
     const hit = cached[item.cacheKey];
     if (hit !== undefined) {
-      states.set(item.key, { kind: "done", summary: hit.summary, category: hit.category });
+      states.set(item.key, {
+        kind: "done",
+        summary: hit.summary,
+        category: hit.category,
+        ...(hit.priority === undefined ? {} : { priority: hit.priority }),
+      });
     } else {
       todo.push(item);
     }
@@ -362,7 +376,14 @@ export async function runPlan(
     sent += 1;
     events.onRequest?.({ phase: "start", sent });
     try {
-      return await deps.explain({ system, user: userPrompt(items, context, repair) }, signal);
+      return await deps.explain(
+        {
+          system,
+          user: userPrompt(items, context, repair),
+          ...(config.rankByPriority ? { ranked: true } : {}),
+        },
+        signal,
+      );
     } finally {
       events.onRequest?.({ phase: "end", sent });
     }
@@ -389,7 +410,13 @@ export async function runPlan(
       for (const item of remaining) {
         const found = parsed.found.get(item.id);
         if (found === undefined) continue;
-        const value = { summary: found.summary, category: found.category };
+        const value = {
+          summary: found.summary,
+          category: found.category,
+          ...(config.rankByPriority && found.priority !== undefined
+            ? { priority: found.priority }
+            : {}),
+        };
         fresh[item.cacheKey] = value;
         finish(item, { kind: "done", ...value });
       }
@@ -417,6 +444,8 @@ export interface ExplainController {
   /** "Provider name (model)", shown beside every explanation (REQ-AI-4). */
   label: string;
   confirmAboveTokens: number;
+  /** Whether explanations carry a review priority and the dialog can sort by it. */
+  rankByPriority: boolean;
   /** The pull request title and description each request carries. */
   pullContext: PullContext;
   /** The per-request timeout, shown while a slow model has not answered. */
