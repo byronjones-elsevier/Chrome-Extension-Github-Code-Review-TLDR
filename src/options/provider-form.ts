@@ -90,7 +90,7 @@ export function buildProviderForm(options: ProviderFormOptions): HTMLFormElement
   const remember = checkField("p-remember", {
     label: "Remember API key on this device",
     checked: (p?.keyPersistence ?? "persistent") === "persistent",
-    hint: "Unchecked keeps the key only until the browser closes.",
+    hint: "Checked saves the key in this Chrome profile, readable by anyone with access to the profile folder (Chrome has no keychain for extensions). Unchecked keeps it only until the browser closes.",
   });
   const headers = textareaField("p-headers", {
     label: "Extra headers",

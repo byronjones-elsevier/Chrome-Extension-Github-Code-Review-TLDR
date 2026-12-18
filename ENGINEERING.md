@@ -1384,3 +1384,77 @@ Choice: owner decision. Consequence: reviewers who rely on comment changes (for
 example a changed warning) can disable the filter, and hidden comment changes
 are always one click away. The category count in the summary line keeps them
 visible as a fact.
+
+**D-19: Account sign-in (H-12) is researched, not built; it is not feasible for
+Anthropic and blocked for OpenAI.** Context: the owner wants no long-lived
+secret on the device and supplied the vendors' sign-in documents. Findings
+(read 2026-12-18; the OpenAI endpoint and header details come from two linked
+sub-pages whose text was only partly retrieved verbatim, so confirm them before
+building):
+
+- Anthropic ("Sign in with Claude", Team and Enterprise article): identity only
+  (a stable app ID, name, and verified email). The documents state that the app
+  "can't use Claude for you, use your plan, or bill you through Claude." They
+  describe no protocol, endpoints, scopes, or redirect rules. A separate
+  "Use your Claude Platform account in a third-party app" article is linked and
+  was not read. Owners of Team and Enterprise organizations cannot limit or
+  see these sign-ins.
+- OpenAI ("Sign in with ChatGPT"): OpenID Connect authorization code with PKCE
+  (`S256`), no client secret, client registered dynamically
+  (`client_id=dynamic_agent_client`). Plan usage needs the scopes `openid profile
+  email offline_access resource.invoke chatgpt.tokens.use.direct` and the
+  resource `https://api.openai.com/v1`. Endpoints: authorize
+  `https://auth.openai.com/api/accounts/authorize`, token
+  `https://auth.openai.com/api/accounts/oauth/token`. Inference is the public
+  Responses API with `Authorization: Bearer` and `store: false`, `stream: true`
+  required; plan-limit errors can arrive mid-stream. Access tokens in the sample
+  last 3600 s with a rotating refresh token.
+- Eligibility: ChatGPT Plus and Pro users; plan usage is offered for open-source
+  projects, personal projects that run locally, and selected private apps, with a
+  waitlist for paid or hosted apps. Whether a browser extension qualifies is not
+  stated.
+- Redirect: only an HTTP loopback address `127.0.0.1` with a fixed path
+  (example `http://127.0.0.1:1455/auth/callback`) is documented. An MV3 service
+  worker cannot listen on a port, and `https://<extension-id>.chromiumapp.org/`
+  (what `chrome.identity.launchWebAuthFlow` uses) is not mentioned either way.
+
+Choice: do not build now. Rationale: Anthropic offers nothing that replaces an
+API key; for OpenAI the documented redirect cannot be received by an extension
+without a local helper program (which this project rules out: no backend, no
+native component), and eligibility is unconfirmed. Consequences: keys remain the
+only credential. The existing "Remember API key on this device" opt-out keeps a
+key in `storage.session` only, so nothing persists past the browser session.
+If OpenAI confirms that an extension may register and accepts the
+`chromiumapp.org` redirect, the work is: a `chrome.identity` sign-in on the
+options page, token storage in `secrets` (session by default) with refresh in the
+worker, a Responses API adapter with streaming (the current adapters do not
+stream), model listing from `/v1/models`, and mapping the two plan-limit codes
+to the section 8 messages. Rejected: a loopback helper or native messaging host
+(violates the architecture), and scraping ChatGPT's own backend endpoints (the
+documents forbid it).
+
+Alternatives considered and rejected for D-19:
+
+- **A hosted backend** that signs users in (for example with
+  `chrome.identity.launchWebAuthFlow`) and holds one provider key. It gives a
+  sign-in experience, but the service would see every user's code, pay for
+  and meter their usage, and need abuse controls. That contradicts "no
+  telemetry, no backend" (section 1) and the per-repository consent model.
+- **Cloud-account credentials** (AWS Bedrock with SigV4, Google Vertex AI with
+  Google credentials). They suit an organization's own deployment but still
+  involve stored or refreshed credentials, need provider-specific signing, and
+  add adapters for a narrow audience. They can be revisited as new provider
+  kinds, not as a way to avoid keys.
+- **Reusing another product's tokens** (Claude Code's or claude.ai session
+  tokens or cookies). Not offered to third-party apps, against the terms, and
+  liable to break without notice.
+
+Decision for now: the user supplies an API key. The options page offers two
+ways to keep it, chosen per provider by "Remember API key on this device":
+persistent in `storage.local` (survives restarts) or session-only in
+`storage.session` (cleared when the browser closes). Both are held in the
+extension's own storage, restricted to the worker and options page, never
+exported, and never sent anywhere except to the provider's own address. This is
+isolation from web pages and other extensions, not encryption at rest:
+Chrome gives extensions no operating-system keychain, so the profile directory
+holds a persistent key in readable form, and the field's help text says so. Never embed a project key in the extension.
