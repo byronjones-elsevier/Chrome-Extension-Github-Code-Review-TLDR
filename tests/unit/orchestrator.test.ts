@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   planExplanations,
+  previewRequests,
   runPlan,
   type CachedExplanation,
   type ExplainConfig,
@@ -8,6 +9,7 @@ import {
   type ExplainReply,
   type SectionState,
 } from "../../src/ai/orchestrator";
+import { MAX_DESCRIPTION_CHARS } from "../../src/shared/constants";
 import { buildUserPrompt } from "../../src/ai/prompt";
 import { parseExplanations } from "../../src/ai/schema";
 import type { Section } from "../../src/core/blocks";
@@ -290,6 +292,38 @@ describe("review fixes", () => {
     const user = vi.mocked(d.explain).mock.calls[0]![0].user;
     expect(user).toContain("[REDACTED:api-key]");
     expect(user).not.toContain("tttttttt");
+  });
+
+  it("sends no description unless one is configured", async () => {
+    const d = { explain: vi.fn(goodModel()), cache: memoryCache() };
+    await run(await planExplanations([section("a.ts", "1", "x")], config, d), d);
+    expect(vi.mocked(d.explain).mock.calls[0]![0].user).not.toContain("description");
+  });
+
+  it("sends the description cut, redacted, and fenced as data", async () => {
+    const d = { explain: vi.fn(goodModel()), cache: memoryCache() };
+    const description = `Rotate sk-${"t".repeat(30)}\n${"long ".repeat(1000)}`;
+    const cfg = { ...config, description };
+    const plan = await planExplanations([section("a.ts", "1", "x")], cfg, d);
+    await run(plan, d, undefined, cfg);
+    const user = vi.mocked(d.explain).mock.calls[0]![0].user;
+    expect(user).toContain("Pull request description (data):");
+    expect(user).toContain("[REDACTED:api-key]");
+    expect(user).not.toContain("tttttttt");
+    expect(user).toContain("...");
+    expect(user.length).toBeLessThan(MAX_DESCRIPTION_CHARS + 1000);
+    expect(previewRequests(plan, cfg)[0]!.user).toContain("Pull request description (data):");
+  });
+
+  it("keeps the description out of the cache key only when none is sent", async () => {
+    const cache = memoryCache();
+    const d = { explain: vi.fn(goodModel()), cache };
+    const s = section("a.ts", "1", "x");
+    await run(await planExplanations([s], config, d), d);
+    const without = Object.keys(cache.store);
+    const withDescription = await planExplanations([s], { ...config, description: "About X" }, d);
+    expect(withDescription.states.get(s.key)).toMatchObject({ kind: "pending" });
+    expect(Object.keys(cache.store)).toEqual(without);
   });
 
   it("caps sections per request by the output budget", async () => {

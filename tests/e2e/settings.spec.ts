@@ -536,6 +536,37 @@ test("never sends excluded files and redacts secrets (REQ-SEC-2, REQ-SEC-3)", as
   expect(sent).not.toContain(".env");
 });
 
+test("sends the pull request description only when enabled, redacted (H-14)", async () => {
+  await signIn();
+  const options = await allowSending();
+  const explainBodies = (): string =>
+    provider.requests
+      .filter((r) => r.body.includes("tool_choice"))
+      .map((r) => r.body)
+      .join("\n");
+
+  // Off by default: nothing from the description is sent.
+  let page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  expect(explainBodies()).not.toContain("Rounds prices to cents");
+  await page.close();
+
+  await options.getByLabel("Include the pull request description").check();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+  await options.getByRole("button", { name: "Clear explanation cache" }).click();
+  await expect(options.locator("#status")).toHaveText("Cleared the explanation cache.");
+  provider.requests.length = 0;
+  // The Files changed view has no description on the page; it is fetched from the PR page.
+  page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  const sent = explainBodies();
+  expect(sent).toContain("Pull request description (data)");
+  expect(sent).toContain("Rounds prices to cents");
+  expect(sent).toContain("[REDACTED:api-key]");
+  expect(sent).not.toContain("dddddddd");
+});
+
 test("clears the explanation cache from settings", async () => {
   await signIn();
   const options = await allowSending();

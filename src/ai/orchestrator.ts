@@ -4,6 +4,7 @@ import type { DiffLine } from "../core/diff-parse";
 import { isExcluded } from "../core/glob";
 import { sha256Hex } from "../core/hash";
 import { redactLines } from "../core/redact";
+import { MAX_DESCRIPTION_CHARS } from "../shared/constants";
 import {
   buildSystemPrompt,
   buildUserPrompt,
@@ -69,6 +70,8 @@ export interface ExplainConfig {
   concurrency: number;
   /** The pull request title, or undefined when it should not be sent. */
   title?: string | undefined;
+  /** The pull request description, or undefined when it should not be sent. */
+  description?: string | undefined;
 }
 
 interface Item {
@@ -107,6 +110,15 @@ const tokensOf = (chars: number): number => Math.ceil(chars / 4);
 function sentTitle(config: ExplainConfig): string | undefined {
   if (config.title === undefined || config.title === "") return undefined;
   return config.redactSecrets ? (redactLines([config.title])[0] ?? "") : config.title;
+}
+
+/** The description as it will be sent: cut to a fixed length, then redacted like the code. */
+function sentDescription(config: ExplainConfig): string | undefined {
+  const text = config.description?.trim();
+  if (text === undefined || text === "") return undefined;
+  const cut =
+    text.length > MAX_DESCRIPTION_CHARS ? `${text.slice(0, MAX_DESCRIPTION_CHARS)}...` : text;
+  return config.redactSecrets ? redactLines(cut.split("\n")).join("\n") : cut;
 }
 
 function diffText(
@@ -179,8 +191,12 @@ export async function planExplanations(
   const states = new Map<string, SectionState>();
   const items: Item[] = [];
   const title = sentTitle(config);
+  const description = sentDescription(config);
   const baseChars =
-    buildSystemPrompt(config).length + (title === undefined ? 0 : title.length) + FRAMING_CHARS;
+    buildSystemPrompt(config).length +
+    (title === undefined ? 0 : title.length) +
+    (description === undefined ? 0 : description.length) +
+    FRAMING_CHARS;
   for (const section of sections) {
     const excluded =
       isExcluded(section.filePath, config.excludeGlobs) ||
@@ -209,6 +225,8 @@ export async function planExplanations(
         config.detail,
         section.filePath,
         diff,
+        // Only when sent, so explanations cached without a description stay valid.
+        ...(description === undefined ? [] : [description]),
       ].join("\0"),
     );
     items.push({
@@ -248,13 +266,17 @@ export async function planExplanations(
   };
 }
 
-function userPrompt(items: Item[], title: string | undefined, repair: boolean): string {
+function userPrompt(
+  items: Item[],
+  context: { title: string | undefined; description: string | undefined },
+  repair: boolean,
+): string {
   const prompt: PromptItem[] = items.map((item) => ({
     id: item.id,
     path: item.path,
     diff: item.diff,
   }));
-  return buildUserPrompt(prompt, { title, repair });
+  return buildUserPrompt(prompt, { ...context, repair });
 }
 
 /**
@@ -266,8 +288,8 @@ export function previewRequests(
   config: ExplainConfig,
 ): { system: string; user: string }[] {
   const system = buildSystemPrompt(config);
-  const title = sentTitle(config);
-  return plan.batches.map((batch) => ({ system, user: userPrompt(batch.items, title, false) }));
+  const context = { title: sentTitle(config), description: sentDescription(config) };
+  return plan.batches.map((batch) => ({ system, user: userPrompt(batch.items, context, false) }));
 }
 
 /**
@@ -284,7 +306,7 @@ export async function runPlan(
   signal: AbortSignal,
 ): Promise<void> {
   const system = buildSystemPrompt(config);
-  const title = sentTitle(config);
+  const context = { title: sentTitle(config), description: sentDescription(config) };
   const total = plan.estimate.sections;
   let done = 0;
   let halted: string | undefined;
@@ -300,7 +322,7 @@ export async function runPlan(
   events.onProgress(0, total);
 
   const ask = (items: Item[], repair: boolean): Promise<ExplainReply> =>
-    deps.explain({ system, user: userPrompt(items, title, repair) }, signal);
+    deps.explain({ system, user: userPrompt(items, context, repair) }, signal);
 
   const runBatch = async (batch: Batch): Promise<void> => {
     let remaining = batch.items;

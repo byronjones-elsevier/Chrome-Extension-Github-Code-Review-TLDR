@@ -326,7 +326,7 @@ interface Settings {
     consentMode: "ask" | "allow" | "deny";   // default "ask"
     redactSecrets: boolean;                  // default true
     includePrTitle: boolean;                 // default true
-    includePrDescription: boolean;           // default false
+    includePrDescription: boolean;           // default false; the rendered PR body, cut to 2,000 characters
     confirmAboveTokens: number;              // default 50000
     excludeGlobs: string[];                  // default below
   };
@@ -788,7 +788,12 @@ Applied to every outgoing section, line by line, replacing the match with
 
 Redaction runs over every hunk of the parsed diff in order before sections are
 cut, so a private-key block that begins outside a displayed section is still
-masked inside it. The pull request title is redacted the same way. Redaction is
+masked inside it. The pull request title is redacted the same way. The
+description, only when `privacy.includePrDescription` is on, is read by the
+content script (from the Conversation page when it is showing, otherwise from
+that page fetched with the user's own session), cut to 2,000 characters,
+redacted, fenced as data, counted in the size estimate and the cache key, and
+shown in the consent preview. If it cannot be found, nothing is sent in its place. Redaction is
 a safety net, not a guarantee, and the UI says so in the consent prompt. The redacted payload, not the original, is what "Preview payload" shows
 and what is cached against.
 
