@@ -15,6 +15,7 @@ and are not recorded here.
 - What it did:
   - The owner confirmed on a real pull request that the description appears in the dialog's context box when the setting is on, so the selector risk is closed; the title selector is noted as not confirmed separately.
   - The first automatic CI run on GitHub passed with `make ci/all`.
+  - The owner's real Files changed markup shows the button first in `.pr-review-tools` (the classic rule), so HANDOFF now describes that placement; the gear-adjacent rule for the other layout stays unconfirmed.
 - Spec and docs: HANDOFF.
 - Verification: manual checks by the owner. Docs checks run before commit.
 - Notes: none.
