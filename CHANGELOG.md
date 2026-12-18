@@ -19,6 +19,7 @@ and are not recorded here.
   - Rewrote `README.md` with install, update, rollback, use, privacy, troubleshooting, and development steps.
 - Spec and docs: ENGINEERING.md sections 10.1, 10.2, 10.4; HANDOFF.
 - Verification: `make test/package` passes locally (2 tests). Typecheck, lint, format check, and Markdown lint pass. Not run: the two workflows on GitHub (the release workflow publishes, so it needs a tag), and a Chrome Web Store or enterprise install.
+- Review fix (Copilot): `ci/package` could run before the Playwright browser was installed; a shared `ci/browsers` target now precedes both `ci/test` and `ci/package`, so each works alone and under parallel make.
 - Notes: `download-artifact` is pinned to v7.0.0, by the full commit SHA in `release.yml`, read from the action's public tags.
 
 ---

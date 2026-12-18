@@ -212,10 +212,13 @@ ci/lint: ci/deps
 	$(NPM) run lint
 	$(NPM) run lint:md
 
-## CI: unit and end-to-end tests
-ci/test: ci/deps
-	$(NPM) test
+## CI: install the Playwright browser once for every target that needs it
+ci/browsers: ci/deps
 	npx playwright install --with-deps chromium
+
+## CI: unit and end-to-end tests
+ci/test: ci/deps ci/browsers
+	$(NPM) test
 	$(NPM) run test:e2e
 
 ## CI: build and audit the shipped dependencies
@@ -224,7 +227,7 @@ ci/build: ci/deps
 	$(NPM) audit --omit=dev
 
 ## CI: package, write checksums and the SBOM, verify the zip, and install it on a fresh profile
-ci/package: ci/build
+ci/package: ci/build ci/browsers
 	OUT_DIR="$(ARTIFACT_DIR)" $(NPM) run package
 	cd "$(ARTIFACT_DIR)" && shasum -a 256 "$(notdir $(ZIP))" > "$(notdir $(ZIP)).sha256"
 	SBOM_DIR="$(SBOM_DIR)" scripts/sbom.sh
@@ -248,4 +251,4 @@ ci/all: ci/lint ci/test ci/package
 .PHONY: deps deps/browsers build build/e2e dev install all
 .PHONY: typecheck lint fmt fmt/check test test/unit test/e2e test/package test/integration coverage check
 .PHONY: release/package release/checksums release/verify libs-version sbom sbom/install
-.PHONY: ci/deps ci/lint ci/test ci/build ci/package ci/all
+.PHONY: ci/deps ci/browsers ci/lint ci/test ci/build ci/package ci/all
