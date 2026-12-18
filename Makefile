@@ -134,6 +134,10 @@ test/unit: deps
 test/e2e: deps
 	$(NPM) run test:e2e
 
+## Install the release zip into a fresh browser profile and check it loads (needs deps/browsers)
+test/package: release/package
+	GFD_PACKAGE_ZIP="$(ZIP)" npx playwright test tests/e2e/package.spec.ts
+
 ## Run the integration tests (the end-to-end suite)
 test/integration: test/e2e
 
@@ -219,11 +223,13 @@ ci/build: ci/deps
 	$(NPM) run build
 	$(NPM) audit --omit=dev
 
-## CI: package and write checksums and the SBOM
+## CI: package, write checksums and the SBOM, verify the zip, and install it on a fresh profile
 ci/package: ci/build
 	OUT_DIR="$(ARTIFACT_DIR)" $(NPM) run package
 	cd "$(ARTIFACT_DIR)" && shasum -a 256 "$(notdir $(ZIP))" > "$(notdir $(ZIP)).sha256"
 	SBOM_DIR="$(SBOM_DIR)" scripts/sbom.sh
+	scripts/verify-package.sh "$(ZIP)" "$(VERSION)"
+	GFD_PACKAGE_ZIP="$(ZIP)" npx playwright test tests/e2e/package.spec.ts
 	@echo "Package: $(CURDIR)/$(ZIP)"
 
 ## CI: everything the pipeline checks
@@ -240,6 +246,6 @@ ci/all: ci/lint ci/test ci/package
 # ----------------------------------------------------------------------
 .PHONY: help
 .PHONY: deps deps/browsers build build/e2e dev install all
-.PHONY: typecheck lint fmt fmt/check test test/unit test/e2e test/integration coverage check
+.PHONY: typecheck lint fmt fmt/check test test/unit test/e2e test/package test/integration coverage check
 .PHONY: release/package release/checksums release/verify libs-version sbom sbom/install
 .PHONY: ci/deps ci/lint ci/test ci/build ci/package ci/all

@@ -1160,6 +1160,7 @@ for the target list. Main targets:
 | `make check` | Typecheck, lint, format check, and unit tests |
 | `make test/e2e` | Build `dist-e2e/`, then Playwright (`make deps/browsers` first) |
 | `make release/package` | Build and zip to `artifacts/github-focused-diff-<version>.zip` |
+| `make test/package` | Package, unzip into a fresh browser profile, and check the manifest, the worker, the settings page, and the page button |
 | `make release/verify` | Package, write the SHA-256 checksum, and verify it |
 | `make libs-version` | List runtime dependency names and versions |
 | `make sbom` | CycloneDX 1.6 SBOM of runtime dependencies in `artifacts/sbom/` |
@@ -1174,12 +1175,20 @@ Load the unpacked extension from `dist/` at `chrome://extensions`.
 The workflow `.github/workflows/ci.yml` is manual by default (`githubactions.md`):
 it always supports `workflow_dispatch`, and the `push` and `pull_request`
 triggers only run when the repository variable `AUTO_CI` is `true`. A run
-installs with `npm ci`, then runs typecheck, lint, format check, Markdown lint,
-unit tests, build, `npm audit --omit=dev`, and package (e2e is added in M1).
-Third-party actions are pinned by commit SHA, workflow permissions are
+runs `make ci/all`: install with `npm ci`, format check, typecheck, lint,
+Markdown lint, unit and end-to-end tests, build, `npm audit --omit=dev`,
+package, checksum, SBOM, zip verification, and an install of the zip on a fresh
+browser profile (`tests/e2e/package.spec.ts`). Third-party actions are pinned by commit SHA, workflow permissions are
 `contents: read`, stale runs are cancelled, and the job has a timeout. Dependabot
-proposes weekly npm and action updates. The package zip is uploaded as a build
-artifact.
+proposes weekly npm and action updates. `artifacts/` (zip, checksum, SBOM) is
+uploaded as a build artifact.
+
+The workflow `.github/workflows/release.yml` runs when a tag `vMAJOR.MINOR.PATCH`
+is pushed, or by hand for an existing tag. It checks that the tag equals the
+`package.json` version, builds once with `make ci/all`, and a second job with
+`contents: write` (the only one) publishes a GitHub release holding the zip, its
+SHA-256, and the SBOM. The notes record the tag, the checksum, install steps, and
+rollback (load the previous zip). It never runs for pull requests.
 
 ### 10.3 Delivery milestones
 
@@ -1198,8 +1207,8 @@ updated handoff.
 
 ### 10.4 Distribution
 
-Private repository, so version 1 is delivered as the CI zip for "Load
-unpacked". A private or unlisted Chrome Web Store listing, or enterprise
+Private repository, so version 1 is delivered as the release zip for "Load
+unpacked" (install, update, and rollback steps are in `README.md`). A private or unlisted Chrome Web Store listing, or enterprise
 force-install through Chrome policy, is the next step if wider use is wanted
 (release guidance in `release.md` applies then).
 

@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### feat/m6-packaging: release workflow, fresh-profile install test, CI through the Makefile, and user docs
+
+- Branch: `feat/m6-packaging`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-17T23:59:00Z
+- What it did:
+  - Added `.github/workflows/release.yml`: on a `vX.Y.Z` tag (or by hand for an existing tag) it checks the tag against `package.json`, builds once with `make ci/all`, and publishes the zip, checksum, and SBOM as a GitHub release from a separate job that alone has `contents: write`.
+  - CI now runs `make ci/all` and uploads `artifacts/` (H-17 done).
+  - Added `tests/e2e/package.spec.ts` and `make test/package`: unzip the release zip into a fresh browser profile and check the manifest (version, no local origins, no maps), the service worker, the settings page, and the page button. `ci/package` runs it and `verify-package.sh`.
+  - Rewrote `README.md` with install, update, rollback, use, privacy, troubleshooting, and development steps.
+- Spec and docs: ENGINEERING.md sections 10.1, 10.2, 10.4; HANDOFF.
+- Verification: `make test/package` passes locally (2 tests). Typecheck, lint, format check, and Markdown lint pass. Not run: the two workflows on GitHub (the release workflow publishes, so it needs a tag), and a Chrome Web Store or enterprise install.
+- Notes: `download-artifact` is pinned to v7.0.0, by the full commit SHA in `release.yml`, read from the action's public tags.
+
+---
+
 ### feat/makefile: Makefile with build, check, release, SBOM, and CI targets
 
 - Branch: `feat/makefile`, base `main`
