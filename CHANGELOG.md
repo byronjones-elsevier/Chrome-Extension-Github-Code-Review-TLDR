@@ -32,6 +32,9 @@ and are not recorded here.
 - Spec and docs: ENGINEERING.md REQ-PAGE-2; HANDOFF (H-11 removed, risk note updated).
 - Verification: end-to-end test that the button is the first child of the actions row, before the Preview menu, and not the fixed fallback. Typecheck, lint, format check, Markdown lint, unit and end-to-end suites pass.
 - Notes: the markup was supplied by the owner and trimmed for the mock; the real page has not been checked after this change.
+
+---
+
 ### feat/makefile-clean: add clean, distclean, and purge
 
 - Branch: `feat/makefile-clean`, base `main`
