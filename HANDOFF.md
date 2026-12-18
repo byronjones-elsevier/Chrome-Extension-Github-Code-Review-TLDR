@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T14:00:00Z
+Outstanding work only. Last updated: 2026-12-18T16:00:00Z
 
 ## Status
 
@@ -29,6 +29,7 @@ None.
 
 ## Known issues, risks, and unverified areas
 
+- The CodeQL workflow has not run on GitHub. Code scanning must be enabled in the repository settings (a private repository needs GitHub Code Security) or its upload step fails. Run it from the Actions tab and read the first log.
 - The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes. Local models were verified once (Gemma 4 E2B instruction-tuned); Ollama, LM Studio, and llama.cpp specifically are not each confirmed.
 - The pull request description was confirmed on a real pull request: with "Include the pull request description" on, the dialog's context box shows it. The title selector (`data-component="PH_Title"`, with the tab-title fallback) has not been confirmed separately; if the dialog header ever shows "pull request N", send the header markup.
 - The owner confirmed the production build on a private repository (button, diff load) and the Conversation view placement (first in the page-header actions row, left of Preview). In GitHub's classic UI the button sits beside "Review changes"; on the Files changed view of the new experience it sits beside the Diff settings gear, which is covered by an automated test against a mock only and has not been confirmed on the real page.

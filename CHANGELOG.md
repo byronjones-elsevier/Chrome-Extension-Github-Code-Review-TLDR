@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### ci/codeql: add the CodeQL workflow
+
+- Branch: `ci/codeql`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T16:00:00Z
+- What it did:
+  - A new `codeql.yml` runs CodeQL on the TypeScript source (no build, `security-extended` queries) by hand, and on push, pull request, and a weekly schedule when `AUTO_CI` is `true`, like CI.
+  - Both CodeQL actions and checkout are pinned by commit SHA. The workflow reads contents; only its job also has `security-events: write` and `actions: read`.
+  - ENGINEERING.md 10.2 describes it.
+- Spec and docs: ENGINEERING.md section 10.2; HANDOFF.
+- Verification: the file passes the format check. The workflow has not run on GitHub; it needs code scanning enabled, which the owner must do (a private repository needs GitHub Code Security).
+- Notes: the first run may report findings or fail to upload if code scanning is off; read its log.
+
+---
+
 ### fix/cache-key-title: include the sent title in the explanation cache key
 
 - Branch: `fix/cache-key-title`, base `main`
