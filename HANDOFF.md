@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-17T23:59:00Z
+Outstanding work only. Last updated: 2026-12-18T00:30:00Z
 
 ## Status
 
@@ -10,11 +10,7 @@ Outstanding work only. Last updated: 2026-12-17T23:59:00Z
 
 ## Resume here
 
-M6 is built. Next, pick one (owner's choice): H-12 (account sign-in; read the
-four vendor docs, then write the design), H-15 (confirm explanations against real
-providers), or H-14 (send the PR description). To cut the first release, push a
-tag matching `package.json` (for example `v0.1.0`) after the M6 pull request is
-merged.
+The H-12 research is recorded in `ENGINEERING.md` D-19; it needs your decision before any build. Otherwise pick H-15 (confirm explanations against real providers) or H-14 (send the PR description). To cut the first release, push a tag matching `package.json` (for example `v0.1.0`).
 
 ## In progress
 
@@ -26,7 +22,7 @@ None.
 | --- | --- | --- | --- | --- | --- |
 | H-2 | M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M5 merge |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
-| H-12 | Add account sign-in (OIDC/OAuth) as an alternative to a stored API key for Anthropic and OpenAI, so no long-lived secret is stored | The owner wants no permanent secrets on the device. Earlier notes said neither API accepts an end-user login; the owner supplied the vendors' own sign-in docs, which must be read first and may change that | Docs read and a design recorded (flow, redirect handling in an MV3 extension, token storage and refresh, scopes, which plans qualify), requirement IDs, then a milestone. Docs: support.claude.com articles 19079089 and 19079163; developers.openai.com cookbook article "sign-in-with-chatgpt" and developers.openai.com/siwc/quickstart | Byron Jones with Claude | none |
+| H-12 | Account sign-in as an alternative to a stored API key | Researched 2026-12-18 and recorded as D-19: Anthropic offers identity only (cannot call the model with the user's plan); OpenAI's flow needs a loopback redirect an extension cannot receive, and extension eligibility is unconfirmed | OpenAI answers whether a browser extension may register and whether the `chromiumapp.org` redirect is accepted (page: developers.openai.com/siwc/request-client-id, not yet read); then a milestone per D-19, or the item is closed | Byron Jones | none |
 | H-14 | The pull request description is never sent: the setting `includePrDescription` exists but nothing reads the description from the page | Only the title is available to the content script in M4 | Description read from the page or the GitHub API, truncated, redacted, and sent only when enabled; or the setting removed | Byron Jones with Claude | none |
 | H-16 | The Makefile has no `clean`, `distclean`, or `purge` targets | They need recursive deletion, which the agent's rules deny, so the owner must decide: add them by hand, or allow the deletion for these lines | Targets added per `agents/makefile.md` section 11 | Byron Jones | none |
 | H-15 | Confirm explanations against real providers (Anthropic `tool_choice`, OpenAI `json_schema` strict with this schema) | Only a local fake provider was exercised | One real run on each provider; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
@@ -34,6 +30,7 @@ None.
 
 ## Decisions needed
 
+- Account sign-in (H-12): accept D-19 (do not build now), or ask OpenAI about extension eligibility and the redirect. Recommendation: ask, since nothing else can remove stored keys.
 - Enable automatic CI? Options: keep manual (current, per `githubactions.md`), or
   set the repository variable `AUTO_CI` to `true`. Recommendation: enable it
   now that the CI run on this branch is green.
