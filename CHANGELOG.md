@@ -14,6 +14,7 @@ and are not recorded here.
 - Written: 2026-12-18T00:30:00Z
 - What it did:
   - Read the four sign-in documents the owner supplied (plus two OpenAI sub-pages they link) and recorded the findings and a recommendation as ENGINEERING.md D-19. No code changed.
+  - Added the alternatives considered (hosted backend, cloud-account credentials, reused tokens) and the decision that the user supplies an API key, stored persistently or session-only; the key field's help text now says a persistent key is readable from the profile folder.
   - Anthropic's sign-in is identity only and cannot call the model with the user's plan. OpenAI's flow is OpenID Connect with PKCE but documents only a `127.0.0.1` loopback redirect, which an extension cannot receive, and does not say whether an extension is eligible.
 - Spec and docs: ENGINEERING.md D-19; HANDOFF (H-12 rewritten, decision added).
 - Verification: documents only; Markdown lint and format checks pass. The OpenAI endpoint and header details come from pages that were only partly retrieved verbatim and are marked to be confirmed before building.

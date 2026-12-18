@@ -1432,3 +1432,29 @@ stream), model listing from `/v1/models`, and mapping the two plan-limit codes
 to the section 8 messages. Rejected: a loopback helper or native messaging host
 (violates the architecture), and scraping ChatGPT's own backend endpoints (the
 documents forbid it).
+
+Alternatives considered and rejected for D-19:
+
+- **A hosted backend** that signs users in (for example with
+  `chrome.identity.launchWebAuthFlow`) and holds one provider key. It gives a
+  sign-in experience, but the service would see every user's code, pay for
+  and meter their usage, and need abuse controls. That contradicts "no
+  telemetry, no backend" (section 1) and the per-repository consent model.
+- **Cloud-account credentials** (AWS Bedrock with SigV4, Google Vertex AI with
+  Google credentials). They suit an organization's own deployment but still
+  involve stored or refreshed credentials, need provider-specific signing, and
+  add adapters for a narrow audience. They can be revisited as new provider
+  kinds, not as a way to avoid keys.
+- **Reusing another product's tokens** (Claude Code's or claude.ai session
+  tokens or cookies). Not offered to third-party apps, against the terms, and
+  liable to break without notice.
+
+Decision for now: the user supplies an API key. The options page offers two
+ways to keep it, chosen per provider by "Remember API key on this device":
+persistent in `storage.local` (survives restarts) or session-only in
+`storage.session` (cleared when the browser closes). Both are held in the
+extension's own storage, restricted to the worker and options page, never
+exported, and never sent anywhere except to the provider's own address. This is
+isolation from web pages and other extensions, not encryption at rest:
+Chrome gives extensions no operating-system keychain, so the profile directory
+holds a persistent key in readable form, and the field's help text says so. Never embed a project key in the extension.
