@@ -114,6 +114,32 @@ export type RedactedLines = WeakMap<DiffLine, string>;
 
 const tokensOf = (chars: number): number => Math.ceil(chars / 4);
 
+/** What each request will carry from the pull request page, for the dialog to show (REQ-UI-9). */
+export interface PullContext {
+  /** The setting is on. */
+  titleRequested: boolean;
+  /** The title as sent (redacted), or undefined when off or not found. */
+  title: string | undefined;
+  descriptionRequested: boolean;
+  /** The description as sent (cut, then redacted), or undefined when off or not found. */
+  description: string | undefined;
+  /** The description was longer than the limit and was cut. */
+  descriptionCut: boolean;
+}
+
+export function pullContextOf(
+  config: ExplainConfig,
+  requested: { title: boolean; description: boolean },
+): PullContext {
+  return {
+    titleRequested: requested.title,
+    title: sentTitle(config),
+    descriptionRequested: requested.description,
+    description: sentDescription(config),
+    descriptionCut: (config.description?.trim().length ?? 0) > MAX_DESCRIPTION_CHARS,
+  };
+}
+
 /** The title as it will be sent: redacted like the code when redaction is on. */
 function sentTitle(config: ExplainConfig): string | undefined {
   if (config.title === undefined || config.title === "") return undefined;
@@ -389,6 +415,8 @@ export interface ExplainController {
   /** "Provider name (model)", shown beside every explanation (REQ-AI-4). */
   label: string;
   confirmAboveTokens: number;
+  /** The pull request title and description each request carries. */
+  pullContext: PullContext;
   /** The per-request timeout, shown while a slow model has not answered. */
   requestTimeoutMs: number;
   providerName: string;

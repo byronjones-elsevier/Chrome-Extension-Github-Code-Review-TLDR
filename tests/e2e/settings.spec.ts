@@ -364,6 +364,7 @@ test("has no accessibility violations in the dialog with explanations (REQ-A11Y-
   await page.getByRole("button", { name: /TL;DR/ }).click();
   await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
   await page.locator(".log summary").click();
+  await page.locator(".context summary").click();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
@@ -589,6 +590,13 @@ test("sends the pull request description only when enabled, redacted (H-14)", as
   let page = await openDialog("https://github.com/octo/repo/pull/8/files");
   await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
   expect(explainBodies()).not.toContain("Rounds prices to cents");
+  // The dialog says so: the log names the setting and the context box shows no description.
+  await page.locator(".log summary").click();
+  await expect(page.locator(".log-list")).toContainText(
+    "Pull request description: not included (turned off in settings).",
+  );
+  await page.locator(".context summary").click();
+  await expect(page.locator(".context")).toContainText("Turned off in settings.");
   await page.close();
 
   await options.getByLabel("Include the pull request description").check();
@@ -605,6 +613,15 @@ test("sends the pull request description only when enabled, redacted (H-14)", as
   expect(sent).toContain("Rounds prices to cents");
   expect(sent).toContain("[REDACTED:api-key]");
   expect(sent).not.toContain("dddddddd");
+  // What was sent is shown in the dialog, redacted, and named in the log.
+  await page.locator(".context summary").click();
+  const shown = page.locator(".context-text").last();
+  await expect(shown).toContainText("Rounds prices to cents");
+  await expect(shown).toContainText("[REDACTED:api-key]");
+  await expect(shown).not.toContainText("dddddddd");
+  await page.locator(".log summary").click();
+  await expect(page.locator(".log-list")).toContainText("Pull request description: included (");
+  await expect(page.locator(".log-list")).not.toContainText("dddddddd");
 });
 
 test("clears the explanation cache from settings", async () => {

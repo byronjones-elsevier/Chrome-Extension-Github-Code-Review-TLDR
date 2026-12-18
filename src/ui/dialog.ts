@@ -10,7 +10,9 @@ import type { Move, MoveLocation } from "../core/moves";
 import { summaryLine } from "../core/summary";
 import type { DiffError } from "../shared/errors";
 import type { PullRoute } from "../shared/route";
+import type { PullContext } from "../ai/orchestrator";
 import { ActivityLog, MAX_LOG_ENTRIES } from "./activity-log";
+import { contextNotes } from "./context-notes";
 import { h } from "./dom";
 import { waitText } from "./wait-text";
 import { renderInline } from "./inline";
@@ -249,6 +251,13 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     );
     const logBox = h("details", { class: "log" }, [logSummary, logList]);
     logBox.hidden = true;
+    // What each request carries from the pull request page, so the owner can see it (REQ-UI-9).
+    const contextBody = h("div", { class: "context-body" });
+    const contextBox = h("details", { class: "context" }, [
+      h("summary", { text: "Pull request context sent with each request" }),
+      contextBody,
+    ]);
+    contextBox.hidden = true;
     /** Keeps every status line, not only the latest, so a run can be read back. */
     const note = (text: string): void => {
       if (!activity.add(text)) return;
@@ -347,7 +356,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         ]),
       );
     }
-    children.push(explainBar, logBox, layoutHost);
+    children.push(explainBar, contextBox, logBox, layoutHost);
     if (analysis.moves.length > 0) children.push(renderMoves(analysis.moves));
     if (analysis.listings.length > 0) {
       children.push(
@@ -437,6 +446,43 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       });
     }
 
+    let loggedContext = "";
+    function showContext(context: PullContext): void {
+      // Each run reloads the settings, so log again only when the context changed.
+      const notes = contextNotes(context);
+      if (notes.join("\n") !== loggedContext) {
+        loggedContext = notes.join("\n");
+        for (const line of notes) note(line);
+      }
+      const parts: HTMLElement[] = [];
+      const block = (heading: string, requested: boolean, text: string | undefined): void => {
+        const value =
+          text !== undefined
+            ? h("pre", {
+                class: "context-text",
+                text,
+                attrs: { tabindex: "0", role: "region", "aria-label": `${heading} as sent` },
+              })
+            : h("p", {
+                class: "muted",
+                text: requested
+                  ? "Not found on this page, so none is sent."
+                  : "Turned off in settings.",
+              });
+        parts.push(h("h3", { class: "context-heading", text: heading }), value);
+      };
+      block("Title", context.titleRequested, context.title);
+      block("Description", context.descriptionRequested, context.description);
+      parts.push(
+        h("p", {
+          class: "muted",
+          text: "Shown as it is sent: redacted when redaction is on, and cut to the description limit.",
+        }),
+      );
+      contextBody.replaceChildren(...parts);
+      contextBox.hidden = false;
+    }
+
     /**
      * Plans and runs explanations for some sections. Every run resolves the
      * current provider and settings afresh, so a changed provider applies to the
@@ -467,6 +513,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       }
       explainCtl = ctl;
       const label = ctl.label;
+      showContext(ctl.pullContext);
       const consent = await ctl.consent();
       if (stale()) return;
       // Cached explanations and exclusions need no provider request, so they show either way.

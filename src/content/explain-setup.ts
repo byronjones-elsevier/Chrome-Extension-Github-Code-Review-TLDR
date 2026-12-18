@@ -2,6 +2,7 @@ import {
   planExplanations,
   previewRequests,
   type ExplainController,
+  pullContextOf,
   runPlan,
   type ExplainConfig,
   type ExplainDeps,
@@ -17,7 +18,7 @@ import { loadPageSettings } from "./settings-client";
 /** Builds the controller for the active provider, or null when none is set up. Throws when the settings cannot be loaded. */
 export async function createExplainController(
   route: PullRoute,
-  title: string,
+  title: string | undefined,
   dialogId: string,
 ): Promise<ExplainController | null> {
   const providers = await requestProviders();
@@ -47,6 +48,10 @@ export async function createExplainController(
   const deps: ExplainDeps = { explain: client.explain, cache: cacheClient };
   return {
     label: `${active.name} (${active.model})`,
+    pullContext: pullContextOf(config, {
+      title: settings.privacy.includePrTitle,
+      description: settings.privacy.includePrDescription,
+    }),
     providerName: active.name,
     host: active.host,
     repo,

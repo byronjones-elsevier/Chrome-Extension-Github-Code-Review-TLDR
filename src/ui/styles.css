@@ -382,6 +382,30 @@ tr.hiddenlabel td {
   cursor: pointer;
 }
 
+.context {
+  margin: 0 0 8px;
+}
+
+.context summary {
+  cursor: pointer;
+}
+
+.context-heading {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.context-text {
+  max-height: 160px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
 .log {
   margin: 0 0 8px;
 }

@@ -244,6 +244,15 @@ settings. Precedence when several match is given in section 5.4.
   section count when no request is open. Each request sent is also logged
   (REQ-UI-7). The extension does not stream replies, so this reports waiting,
   not how far the model has got.
+- REQ-UI-9: The dialog MUST show what each request carries from the pull
+  request page: a "Pull request context sent with each request" disclosure with
+  the title and the description as they are sent (redacted when redaction is on,
+  the description cut to its limit), or the reason there is none ("Turned off in
+  settings" or "Not found on this page, so none is sent"). The activity log MUST
+  record the same facts, with each value shortened to one line, and record them again when a later run in the same dialog finds them changed.
+  The title is read from the classic header, the new experience's page header
+  (`data-component="PH_Title"`), or the tab title; when none is found the dialog
+  header shows a plain fallback and no title is sent.
 
 ### 2.7 Configuration (REQ-CFG)
 

@@ -9,6 +9,24 @@ const BODY_SELECTORS = [
   '[data-testid="markdown-body"]',
 ] as const;
 
+/** Where the pull request title is: the classic header, then the new experience's page header. */
+const TITLE_SELECTORS = [
+  ".js-issue-title",
+  '[data-component="PH_Title"]',
+  "bdi.markdown-title",
+] as const;
+
+/** The title from a page document: the header element, else the tab title ("Title by user · Pull Request #1 · owner/repo"). */
+export function titleFrom(doc: Document): string | undefined {
+  for (const selector of TITLE_SELECTORS) {
+    const text = doc.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim();
+    if (text !== undefined && text !== "") return text;
+  }
+  const tab = /^(.+?)(?: by [\w.[\]-]+)? · Pull Request #\d+\b/.exec(doc.title ?? "");
+  const text = tab?.[1]?.trim();
+  return text === undefined || text === "" ? undefined : text;
+}
+
 /** Rendered text of the description in a page document, or undefined when it cannot be found. */
 export function descriptionFrom(doc: Document): string | undefined {
   for (const selector of BODY_SELECTORS) {
