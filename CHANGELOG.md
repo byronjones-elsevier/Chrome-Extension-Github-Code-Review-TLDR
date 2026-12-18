@@ -15,7 +15,8 @@ and are not recorded here.
 - What it did:
   - "Test connection" now also sends one small structured request (no repository content), from the JSON schema format down the same ladder explanations use, and reports which format the server accepted. Unusable JSON is a warning; the connection still counts as working.
   - `callProvider` reports the format it used, and a provider's remembered format can be cleared so the check always starts fresh.
-  - The dialog keeps every status line (estimate, progress, consent outcome, section failures with their mapped messages) in an expandable, scrollable "Activity log" with local times, instead of only the latest line.
+  - The dialog keeps every status line (estimate, progress, consent outcome, section failures with their mapped messages) in an expandable, scrollable "Activity log" with local times, instead of only the latest line. The estimate shown with the consent prompt is logged too, so it survives a cancel.
+  - The format check accepts only the exact probe shape; a reply with an extra property is a warning, as the schema forbids it.
 - Spec and docs: ENGINEERING.md REQ-PROV-4 and REQ-UI-7; README Use and Local models; HANDOFF.
 - Verification: unit tests for the log model and for the check (accepted format after two refusals, unusable JSON, wrong shape, Anthropic); end-to-end tests for the result text, the log contents, scrolling styles, and axe with the log open. Typecheck, lint, format check, Markdown lint, and the full suite pass.
 - Notes: the log holds status text and mapped messages only. The format-check wording was not seen against a real local server by the author.

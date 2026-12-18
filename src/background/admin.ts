@@ -162,8 +162,13 @@ async function probeStructured(
     };
   }
   const value = result.value;
+  // Matches PROBE_SCHEMA exactly: one key, `status`, equal to "ok".
   const valid =
-    typeof value === "object" && value !== null && (value as { status?: unknown }).status === "ok";
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 1 &&
+    (value as { status?: unknown }).status === "ok";
   return valid
     ? { ok: true, format: result.format }
     : {
