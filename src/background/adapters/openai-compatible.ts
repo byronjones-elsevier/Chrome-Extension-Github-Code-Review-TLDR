@@ -4,6 +4,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Pulls the JSON object out of a model's text. Local and reasoning models often
+ * wrap it in a Markdown fence or put a `<think>` block before it, which a strict
+ * parse would reject.
+ */
+export function extractJson(content: string): unknown {
+  const text = content
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/^[\s\S]*?<\/think>/i, "")
+    .trim();
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)?.[1]?.trim();
+  for (const candidate of [text, fenced]) {
+    if (candidate === undefined) continue;
+    try {
+      return JSON.parse(candidate) as unknown;
+    } catch {
+      // Try the next form.
+    }
+  }
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end <= start) throw new Error("no JSON object");
+  return JSON.parse(text.slice(start, end + 1)) as unknown;
+}
+
 /** OpenAI-compatible Chat Completions (ENGINEERING.md section 3.6). */
 export const openAiAdapter: Adapter = {
   build(provider, key, request) {
@@ -12,7 +37,9 @@ export const openAiAdapter: Adapter = {
       provider.extraHeaders,
       key === undefined ? {} : { authorization: `Bearer ${key}` },
     );
-    const jsonMode = request.schema !== undefined && request.jsonObjectFallback === true;
+    const promptOnly = request.schema !== undefined && request.promptOnly === true;
+    const jsonMode =
+      request.schema !== undefined && (request.jsonObjectFallback === true || promptOnly);
     const system =
       jsonMode && request.schema !== undefined
         ? `${request.system}\n\nRespond with one JSON object that matches this JSON Schema:\n${JSON.stringify(request.schema.jsonSchema)}`
@@ -26,7 +53,7 @@ export const openAiAdapter: Adapter = {
         { role: "user", content: request.user },
       ],
     };
-    if (request.schema !== undefined) {
+    if (request.schema !== undefined && !promptOnly) {
       body["response_format"] = jsonMode
         ? { type: "json_object" }
         : {
@@ -49,7 +76,7 @@ export const openAiAdapter: Adapter = {
     if (typeof content !== "string" || content === "") return { ok: false };
     if (request.schema === undefined) return { ok: true, value: content };
     try {
-      return { ok: true, value: JSON.parse(content) as unknown };
+      return { ok: true, value: extractJson(content) };
     } catch {
       return { ok: false };
     }

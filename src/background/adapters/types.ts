@@ -7,6 +7,8 @@ export interface LlmRequest {
   schema?: { name: string; jsonSchema: Record<string, unknown> };
   /** OpenAI-compatible only: ask for a JSON object when the server rejects `json_schema`. */
   jsonObjectFallback?: boolean;
+  /** OpenAI-compatible only: send no `response_format` at all; the schema is in the prompt text. */
+  promptOnly?: boolean;
 }
 
 export interface BuiltRequest {

@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T02:00:00Z
+Outstanding work only. Last updated: 2026-12-18T03:00:00Z
 
 ## Status
 
@@ -20,7 +20,6 @@ None.
 
 | ID | Item | Reason | Acceptance | Owner | Blocked by |
 | --- | --- | --- | --- | --- | --- |
-| H-2 | M6 per ENGINEERING.md section 10.3 | Deliver the product | REQ IDs listed per milestone | Byron Jones with Claude | M5 merge |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
 | H-16 | The Makefile has no `clean`, `distclean`, or `purge` targets | They need recursive deletion, which the agent's rules deny, so the owner must decide: add them by hand, or allow the deletion for these lines | Targets added per `agents/makefile.md` section 11 | Byron Jones | none |
 | H-15 | Confirm explanations against real providers (Anthropic `tool_choice`, OpenAI `json_schema` strict with this schema) | Only a local fake provider was exercised | One real run on each provider; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
@@ -34,6 +33,7 @@ None.
 
 ## Known issues, risks, and unverified areas
 
+- Local models are untested against a real server. The owner will try one (Ollama, LM Studio, or llama.cpp; see README "Local models"). Report which server and model, what the dialog showed, and any error text; the format fallback, output parsing, and the local-refusal message are the parts to confirm. The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes.
 - The pull request description is read with selectors (`.js-discussion .js-comment-body` and three others in `src/content/description.ts`) tested only against a mock page. On a real PR with "Include the pull request description" on, open the consent preview and confirm the description appears; if not, send the page's description markup (tag, class, `data-*` names) so the selector can be fixed. A miss sends nothing in its place.
 - The owner confirmed the production build on a private repository (button, diff load). In GitHub's classic UI the button sits beside "Review changes"; in the new experience it sits beside the Diff settings gear on the Files changed view, which is covered by an automated test against a mock of that markup only; the owner supplied the markup and has not yet confirmed the placement on the real page (H-11).
 - The options page keeps no unsaved edits across actions that redraw it (testing a provider while the settings form has unsaved changes discards them).

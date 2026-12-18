@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### feat/local-models: make local models work reliably
+
+- Branch: `feat/local-models`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T03:00:00Z
+- What it did:
+  - The OpenAI-compatible adapter now steps down `json_schema`, then `json_object`, then no `response_format` (schema kept in the prompt) as a server refuses each, on a 400 or 422 that names the format; the step is remembered per provider for the session.
+  - Replies wrapped in a code fence, preceded by a `<think>` block, or surrounded by text are accepted: the first JSON object is taken.
+  - A 403 or 401 from `localhost`, `127.0.0.1`, or `[::1]` no longer says the key was rejected; it names the likely cause (Ollama's `OLLAMA_ORIGINS=chrome-extension://*`).
+  - README gained a "Local models" section (base URLs for Ollama, LM Studio, llama.cpp; context window, timeout, and output-token tips).
+- Spec and docs: ENGINEERING.md sections 3.6 and 8; README; HANDOFF.
+- Verification: unit tests for the fallback ladder with 400 and 422, the tolerant parse (fence, think block, surrounding text, no JSON), and the local refusal message. Typecheck, lint, format check, Markdown lint, and the full test suite pass. Not exercised: a real local server (the owner will test).
+- Notes: the e2e fake provider is unchanged; it already speaks the Anthropic shape.
+
+---
+
 ### feat/pr-description: send the pull request description when enabled
 
 - Branch: `feat/pr-description`, base `main`

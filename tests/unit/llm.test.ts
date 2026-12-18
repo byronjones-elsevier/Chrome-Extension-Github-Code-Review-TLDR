@@ -253,6 +253,66 @@ describe("callProvider (section 8 error mapping)", () => {
     ).toEqual({ type: "json_object" });
   });
 
+  it("steps down to no response_format when json_object is rejected too, then remembers", async () => {
+    const good = { choices: [{ message: { content: '{"ok":true}' } }] };
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(reply(400, { error: { message: "unsupported response_format" } }))
+      .mockResolvedValueOnce(reply(422, { detail: "json_object is not supported" }))
+      .mockResolvedValue(reply(200, good));
+    const options = { timeoutMs: 1000, fetchImpl };
+    const first = await callProvider(openai, "k", { system: "", user: "", schema }, options);
+    expect(first).toMatchObject({ ok: true, value: { ok: true } });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    const last = JSON.parse((fetchImpl.mock.calls[2]?.[1] as RequestInit).body as string);
+    expect(last.response_format).toBeUndefined();
+    expect(last.messages[0].content).toContain("JSON Schema");
+    await callProvider(openai, "k", { system: "", user: "", schema }, options);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("accepts JSON wrapped in a code fence or after a think block", async () => {
+    const wrapped = (content: string): Response =>
+      reply(200, { choices: [{ message: { content } }] });
+    for (const content of [
+      '```json\n{"ok":true}\n```',
+      '<think>Let me reason {not json}</think>\n{"ok":true}',
+      'Here you go: {"ok":true} Hope that helps.',
+    ]) {
+      const fetchImpl = vi.fn().mockResolvedValue(wrapped(content));
+      const result = await callProvider(
+        openai,
+        "k",
+        { system: "", user: "", schema },
+        { timeoutMs: 1000, fetchImpl },
+      );
+      expect(result, content).toMatchObject({ ok: true, value: { ok: true } });
+    }
+    const bad = vi.fn().mockResolvedValue(wrapped("no json here"));
+    expect(
+      await callProvider(
+        openai,
+        "k",
+        { system: "", user: "", schema },
+        { timeoutMs: 1000, fetchImpl: bad },
+      ),
+    ).toMatchObject({ ok: false, error: { code: "bad_output" } });
+  });
+
+  it("explains a refusal from a local server instead of blaming the key", async () => {
+    const local = { ...openai, baseUrl: "http://localhost:11434/v1", name: "Local" };
+    const fetchImpl = vi.fn().mockResolvedValue(reply(403, { error: "forbidden" }));
+    const result = await callProvider(
+      local,
+      undefined,
+      { system: "", user: "" },
+      { timeoutMs: 1000, fetchImpl },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "auth" } });
+    expect(JSON.stringify(result)).toContain("OLLAMA_ORIGINS");
+    expect(JSON.stringify(result)).not.toContain("rejected the API key");
+  });
+
   it("does not retry other 400 errors", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(reply(400, { error: { message: "bad model" } }));
     const result = await callProvider(

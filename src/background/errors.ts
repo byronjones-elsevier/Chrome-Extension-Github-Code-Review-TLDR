@@ -42,7 +42,13 @@ export function llmError(code: LlmErrorCode, context: ErrorContext): LlmError {
         message: `The address of ${name} changed after you approved sending. Close and reopen this dialog to review it.`,
       };
     case "auth":
-      return { code, message: `${name} rejected the API key.` };
+      // A local server that refuses a browser extension is usually an origin allow-list, not a key.
+      return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)
+        ? {
+            code,
+            message: `${name} (${host}) refused the request (status ${context.status ?? "unknown"}). If a key is required, check it. For Ollama, restart it with OLLAMA_ORIGINS=chrome-extension://* so it accepts this extension.`,
+          }
+        : { code, message: `${name} rejected the API key.` };
     case "rate_limit":
       return { code, message: `${name} is rate limiting requests. Try again later.` };
     case "timeout":

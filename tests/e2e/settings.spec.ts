@@ -114,7 +114,11 @@ test("reports a rejected key with the mapped message (section 8)", async () => {
   await addProvider(page, { key: KEY });
   const item = page.locator("li.provider");
   await item.getByRole("button", { name: /Test connection/ }).click();
-  await expect(item.locator(".result")).toHaveText("Local Claude rejected the API key.");
+  // The fake provider is a local address, so the message also covers a server that refuses
+  // the extension (for example Ollama's origin list), not only a wrong key.
+  await expect(item.locator(".result")).toContainText("Local Claude (127.0.0.1:");
+  await expect(item.locator(".result")).toContainText("refused the request (status 401)");
+  await expect(item.locator(".result")).toContainText("check it");
 });
 
 test("works with no key for a local gateway and custom headers (REQ-SEC-9)", async () => {
