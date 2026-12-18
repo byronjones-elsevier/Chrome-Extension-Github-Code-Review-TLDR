@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### docs/local-model-verified: record the local model check
+
+- Branch: `docs/local-model-verified`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, tester); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T04:00:00Z
+- What it did:
+  - The owner ran the built extension against a local Gemma 4 E2B (instruction-tuned) model on a real pull request; the explanation was produced and read correctly.
+  - HANDOFF no longer lists local models as untested; README names the verified model.
+- Spec and docs: README; HANDOFF.
+- Verification: manual test by the owner. Docs checks run before commit.
+- Notes: the serving software was not recorded, so each of Ollama, LM Studio, and llama.cpp remains individually unconfirmed.
+
+---
+
 ### feat/local-models: make local models work reliably
 
 - Branch: `feat/local-models`, base `main`
