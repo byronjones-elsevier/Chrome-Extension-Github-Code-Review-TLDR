@@ -10,6 +10,7 @@ import {
   type ProviderSummary,
   type ProvidersResponse,
   type SettingsResponse,
+  type StructuredCheck,
   type TestResponse,
 } from "../shared/messages";
 import {
@@ -34,7 +35,7 @@ import {
 } from "../shared/storage";
 import type { ExplanationCache } from "./cache";
 import { llmError } from "./errors";
-import { callProvider } from "./llm";
+import { callProvider, forgetFormat } from "./llm";
 
 export interface SenderLike {
   id?: string | undefined;
@@ -82,6 +83,15 @@ export function failureReply(): Reply {
 const TEST_SYSTEM = "You are a connectivity check for a developer tool.";
 const TEST_USER = "Reply with the single word OK.";
 const TEST_TIMEOUT_MS = 30_000;
+const PROBE_SCHEMA = {
+  name: "connection_check",
+  jsonSchema: {
+    type: "object",
+    properties: { status: { type: "string", enum: ["ok"] } },
+    required: ["status"],
+    additionalProperties: false,
+  },
+};
 
 async function summarize(provider: Provider): Promise<ProviderSummary> {
   return {
@@ -113,9 +123,54 @@ async function testConnection(deps: AdminDeps, providerId: string): Promise<Test
     { system: TEST_SYSTEM, user: TEST_USER },
     { timeoutMs, ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }) },
   );
-  return result.ok
-    ? { ok: true, durationMs: result.durationMs }
-    : { ok: false, error: result.error };
+  if (!result.ok) return { ok: false, error: result.error };
+  return {
+    ok: true,
+    durationMs: result.durationMs,
+    structured: await probeStructured(deps, provider, key, timeoutMs),
+  };
+}
+
+/**
+ * Asks for a small JSON reply the way explanations do, from the first format
+ * down, so the result names the format this server will be used with.
+ */
+async function probeStructured(
+  deps: AdminDeps,
+  provider: Provider,
+  key: string | undefined,
+  timeoutMs: number,
+): Promise<StructuredCheck> {
+  forgetFormat(provider.id);
+  const result = await callProvider(
+    provider,
+    key,
+    {
+      system: TEST_SYSTEM,
+      user: 'Reply with a JSON object {"status":"ok"}.',
+      schema: PROBE_SCHEMA,
+    },
+    { timeoutMs, ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }) },
+  );
+  if (!result.ok) {
+    return {
+      ok: false,
+      message:
+        result.error.code === "bad_output"
+          ? "The server replied, but not with JSON the extension can read. Explanations will probably fail with this model."
+          : result.error.message,
+    };
+  }
+  const value = result.value;
+  const valid =
+    typeof value === "object" && value !== null && (value as { status?: unknown }).status === "ok";
+  return valid
+    ? { ok: true, format: result.format }
+    : {
+        ok: false,
+        message:
+          "The server replied with JSON that did not match the requested shape. Explanations may fail with this model.",
+      };
 }
 
 /**

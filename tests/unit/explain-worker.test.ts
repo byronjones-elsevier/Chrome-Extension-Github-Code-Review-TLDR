@@ -166,7 +166,7 @@ describe("withRetry (section 3.3)", () => {
     durationMs: 1,
     ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
   });
-  const ok: LlmResult = { ok: true, value: 1, durationMs: 1 };
+  const ok: LlmResult = { ok: true, value: 1, durationMs: 1, format: "json_schema" };
 
   it("retries 429 and 5xx with backoff, then succeeds", async () => {
     const waits: number[] = [];

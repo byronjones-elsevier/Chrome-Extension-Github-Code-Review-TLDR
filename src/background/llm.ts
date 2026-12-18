@@ -4,8 +4,11 @@ import { openAiAdapter } from "./adapters/openai-compatible";
 import type { Adapter, LlmRequest } from "./adapters/types";
 import { codeForStatus, llmError, type LlmError } from "./errors";
 
+/** How a reply was asked for: the server's own schema mode, JSON mode, or the prompt alone. */
+export type OutputFormat = "json_schema" | "json_object" | "prompt";
+
 export type LlmResult =
-  | { ok: true; value: unknown; durationMs: number }
+  | { ok: true; value: unknown; durationMs: number; format: OutputFormat }
   | { ok: false; error: LlmError; durationMs: number; retryAfterMs?: number };
 
 export interface CallOptions {
@@ -32,6 +35,11 @@ export function adapterFor(provider: Provider): Adapter {
  * prompt), for the rest of the session.
  */
 const formatMemory = new Map<string, "json_object" | "prompt">();
+
+/** Forgets the remembered step for one provider so the next request starts at `json_schema`. */
+export function forgetFormat(providerId: string): void {
+  formatMemory.delete(providerId);
+}
 
 export function resetJsonObjectMemory(): void {
   formatMemory.clear();
@@ -126,7 +134,7 @@ export async function callProvider(
     }
     const parsed = adapter.parse(json, current);
     if (!parsed.ok) return fail(llmError("bad_output", context));
-    return { ok: true, value: parsed.value, durationMs: Date.now() - started };
+    return { ok: true, value: parsed.value, durationMs: Date.now() - started, format: level };
   } catch {
     if (options.signal?.aborted === true) return fail(llmError("cancelled", context));
     if (timeout.signal.aborted) return fail(llmError("timeout", context));

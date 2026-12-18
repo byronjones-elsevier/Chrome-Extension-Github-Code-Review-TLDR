@@ -2,6 +2,7 @@ import type {
   AckResponse,
   ConsentListResponse,
   KeyStatusResponse,
+  StructuredCheck,
   TestResponse,
 } from "../shared/messages";
 import {
@@ -144,6 +145,18 @@ async function deleteProvider(provider: Provider): Promise<void> {
   announce(`Deleted ${provider.name}.`);
 }
 
+function structuredText(check: StructuredCheck): string {
+  if (!check.ok) return `Structured output check failed: ${check.message}`;
+  switch (check.format) {
+    case "json_schema":
+      return "Structured output: the server accepts JSON schema mode (best).";
+    case "json_object":
+      return "Structured output: the server accepts JSON mode only; the schema is sent in the prompt.";
+    case "prompt":
+      return "Structured output: the server has no JSON mode; the schema is sent in the prompt only, so small models may return unusable replies.";
+  }
+}
+
 async function testProvider(provider: Provider): Promise<void> {
   testResults.set(provider.id, { ok: true, text: "Testing..." });
   await render(`prov-${provider.id}-test`);
@@ -156,7 +169,10 @@ async function testProvider(provider: Provider): Promise<void> {
     result === undefined
       ? { ok: false, text: "The extension did not answer. Reload this page." }
       : result.ok
-        ? { ok: true, text: `Connected in ${result.durationMs} ms.` }
+        ? {
+            ok: true,
+            text: `Connected in ${result.durationMs} ms. ${structuredText(result.structured)}`,
+          }
         : { ok: false, text: result.error.message },
   );
   await render(`prov-${provider.id}-test`);

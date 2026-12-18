@@ -40,7 +40,16 @@ export async function startFakeProvider(): Promise<FakeProvider> {
       res.writeHead(200, { "content-type": "application/json" });
       const text = Buffer.concat(chunks).toString("utf8");
       const ids = [...text.matchAll(/Section id: (\w+)/g)].map((m) => m[1] ?? "");
-      if (req.url === "/v1/messages" && text.includes("tool_choice")) {
+      if (text.includes("Reply with a JSON object")) {
+        const reply = { status: "ok" };
+        res.end(
+          JSON.stringify(
+            req.url === "/v1/messages"
+              ? { content: [{ type: "tool_use", input: reply }] }
+              : { choices: [{ message: { content: JSON.stringify(reply) } }] },
+          ),
+        );
+      } else if (req.url === "/v1/messages" && text.includes("tool_choice")) {
         res.end(
           JSON.stringify({
             content: [

@@ -98,7 +98,9 @@ test("adds a provider, stores the key out of sight, and tests the connection (RE
   expect(await page.content()).not.toContain(KEY);
 
   await item.getByRole("button", { name: /Test connection/ }).click();
-  await expect(item.locator(".result")).toHaveText(/^Connected in \d+ ms\.$/);
+  await expect(item.locator(".result")).toHaveText(
+    /^Connected in \d+ ms\. Structured output: the server accepts JSON schema mode \(best\)\.$/,
+  );
   const [request] = provider.requests;
   expect(request?.path).toBe("/v1/messages");
   expect(request?.headers["x-api-key"]).toBe(KEY);
@@ -319,6 +321,17 @@ test("explains sections, labels them AI-generated, renders text only, and reuses
   const requests = provider.requests.length;
   expect(requests).toBeGreaterThan(0);
 
+  // Every status line is kept, not only the latest, and the list scrolls on its own.
+  const log = page.locator(".log");
+  await expect(log.locator("summary")).toContainText("Activity log (");
+  await log.locator("summary").click();
+  const list = log.locator(".log-list");
+  await expect(list).toContainText("estimated input tokens");
+  await expect(list).toContainText("Explanations finished.");
+  expect(await list.locator("li").count()).toBeGreaterThan(2);
+  await expect(list).toHaveCSS("overflow-y", "auto");
+  await expect(list).toHaveAttribute("tabindex", "0");
+
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /TL;DR/ }).click();
   await expect(page.locator(".explain-text").first()).toBeVisible();
@@ -333,6 +346,7 @@ test("has no accessibility violations in the dialog with explanations (REQ-A11Y-
   await page.goto("https://github.com/octo/repo/pull/8/files");
   await page.getByRole("button", { name: /TL;DR/ }).click();
   await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  await page.locator(".log summary").click();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
