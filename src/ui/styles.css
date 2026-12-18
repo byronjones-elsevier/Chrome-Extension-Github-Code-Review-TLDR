@@ -382,6 +382,34 @@ tr.hiddenlabel td {
   cursor: pointer;
 }
 
+.log {
+  margin: 0 0 8px;
+}
+
+.log summary {
+  cursor: pointer;
+}
+
+.log-list {
+  max-height: 200px;
+  margin: 6px 0 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.log-items {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.log-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .payload {
   max-height: 240px;
   overflow: auto;

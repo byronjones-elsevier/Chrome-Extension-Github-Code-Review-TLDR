@@ -200,7 +200,11 @@ settings. Precedence when several match is given in section 5.4.
   not granted MUST NOT be callable and shows "Permission needed".
 - REQ-PROV-4: A "Test connection" action MUST send a fixed one-line prompt that
   contains no repository content, and report success, latency, or the mapped
-  error.
+  error. After a successful reply it MUST also send one small structured-output
+  request, with no repository content, from the first format down the same
+  ladder explanations use (section 3.6), and report the format the server
+  accepted (JSON schema, JSON mode, or prompt only). A reply that is not usable
+  JSON is reported as a warning and does not fail the connection.
 - REQ-PROV-5: The API key is optional (local models) and MUST be sent only to
   the origin of its own provider's base URL.
 - REQ-PROV-6: Exactly one provider is active at a time; the dialog header shows
@@ -224,6 +228,12 @@ settings. Precedence when several match is given in section 5.4.
   falling back to `prefers-color-scheme`) using CSS custom properties.
 - REQ-UI-6: Controls: Show hidden changes, Expand all, Collapse all, Copy
   section as Markdown, Re-run explanations (bypass cache), Provider switch.
+- REQ-UI-7: Every status line the dialog shows (estimate, progress, consent
+  outcome, section failures with their mapped messages) MUST also be kept in an
+  "Activity log" disclosure, oldest first, with a local time. The log is a
+  keyboard-focusable, scrollable region that follows new lines unless the reader
+  has scrolled up, keeps at most 500 lines, and holds status text and mapped
+  error messages only, never code, keys, or provider response bodies.
 
 ### 2.7 Configuration (REQ-CFG)
 

@@ -158,18 +158,38 @@ describe("admin messages", () => {
   });
 });
 
+const anthropicText = (): Response =>
+  new Response(JSON.stringify({ content: [{ type: "text", text: "OK" }] }));
+const anthropicTool = (input: unknown): Response =>
+  new Response(JSON.stringify({ content: [{ type: "tool_use", input }] }));
+const chat = (content: string): Response =>
+  new Response(JSON.stringify({ choices: [{ message: { content } }] }));
+const rejected = (): Response => new Response("response_format is not supported", { status: 400 });
+
+async function localDeps(fetchImpl: NonNullable<AdminDeps["fetchImpl"]>): Promise<AdminDeps> {
+  const d = await deps({ fetchImpl });
+  const settings = defaultSettings();
+  settings.providers = [
+    { ...provider, kind: "openai-compatible", baseUrl: "http://localhost:11434/v1" },
+  ];
+  settings.activeProviderId = "p1";
+  await saveSettings(d.areas, settings);
+  return d;
+}
+
 describe("testConnection (REQ-PROV-4)", () => {
   it("sends a fixed prompt with the stored key and reports latency", async () => {
     const fetchImpl = vi
       .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ content: [{ type: "text", text: "OK" }] })));
+      .mockResolvedValueOnce(anthropicText())
+      .mockResolvedValueOnce(anthropicTool({ status: "ok" }));
     const d = await deps({ fetchImpl });
     const result = await handleAdminMessage(
       { type: "testConnection", providerId: "p1" },
       options,
       d,
     );
-    expect(result).toMatchObject({ ok: true });
+    expect(result).toMatchObject({ ok: true, structured: { ok: true, format: "json_schema" } });
     const init = fetchImpl.mock.calls[0]?.[1] as RequestInit;
     expect((init.headers as Record<string, string>)["x-api-key"]).toBe("sk-secret");
     const body = JSON.parse(init.body as string) as {
@@ -178,6 +198,47 @@ describe("testConnection (REQ-PROV-4)", () => {
     };
     expect(body.messages[0]?.content).toBe("Reply with the single word OK.");
     expect(JSON.stringify(result)).not.toContain("sk-secret");
+  });
+
+  it("names the format a local server accepts after it refuses the first two", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(chat("OK"))
+      .mockResolvedValueOnce(rejected())
+      .mockResolvedValueOnce(rejected())
+      .mockResolvedValueOnce(chat('```json\n{"status":"ok"}\n```'));
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "p1" },
+      options,
+      await localDeps(fetchImpl),
+    );
+    expect(result).toMatchObject({ ok: true, structured: { ok: true, format: "prompt" } });
+  });
+
+  it("still connects but warns when the reply is not usable JSON", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(chat("OK"))
+      .mockResolvedValueOnce(chat("Sure, here you go!"));
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "p1" },
+      options,
+      await localDeps(fetchImpl),
+    );
+    expect(result).toMatchObject({ ok: true, structured: { ok: false } });
+  });
+
+  it("warns when the JSON has the wrong shape", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(chat("OK"))
+      .mockResolvedValueOnce(chat('{"result":"fine"}'));
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "p1" },
+      options,
+      await localDeps(fetchImpl),
+    );
+    expect(result).toMatchObject({ ok: true, structured: { ok: false } });
   });
 
   it("reports a missing permission without calling the provider (REQ-PROV-3)", async () => {

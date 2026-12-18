@@ -130,5 +130,9 @@ export type ConsentStatusResponse = { ok: true } & ConsentState;
 export type ConsentListResponse = { ok: true; repos: Record<string, "allow" | "deny"> };
 export type KeyStatusResponse = { ok: true; status: Record<string, boolean> };
 export type AckResponse = { ok: true } | { ok: false; error: { code: string; message: string } };
+/** What the structured-output check found: the format the server accepted, or why none worked. */
+export type StructuredCheck =
+  { ok: true; format: "json_schema" | "json_object" | "prompt" } | { ok: false; message: string };
 export type TestResponse =
-  { ok: true; durationMs: number } | { ok: false; error: { code: string; message: string } };
+  | { ok: true; durationMs: number; structured: StructuredCheck }
+  | { ok: false; error: { code: string; message: string } };

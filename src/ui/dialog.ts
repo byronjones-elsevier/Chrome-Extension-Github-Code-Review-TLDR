@@ -10,6 +10,7 @@ import type { Move, MoveLocation } from "../core/moves";
 import { summaryLine } from "../core/summary";
 import type { DiffError } from "../shared/errors";
 import type { PullRoute } from "../shared/route";
+import { ActivityLog, MAX_LOG_ENTRIES } from "./activity-log";
 import { h } from "./dom";
 import { renderInline } from "./inline";
 import { renderSection } from "./render-diff";
@@ -234,6 +235,34 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       explainControls,
       explainExtra,
     ]);
+    const activity = new ActivityLog();
+    const logSummary = h("summary", { text: "Activity log" });
+    const logItems = h("ol", { class: "log-items" });
+    const logList = h(
+      "div",
+      {
+        class: "log-list",
+        attrs: { tabindex: "0", role: "region", "aria-label": "Activity log" },
+      },
+      [logItems],
+    );
+    const logBox = h("details", { class: "log" }, [logSummary, logList]);
+    logBox.hidden = true;
+    /** Keeps every status line, not only the latest, so a run can be read back. */
+    const note = (text: string): void => {
+      if (!activity.add(text)) return;
+      const entry = activity.entries()[activity.size - 1];
+      if (entry === undefined) return;
+      const atEnd = logList.scrollTop + logList.clientHeight >= logList.scrollHeight - 4;
+      logItems.append(
+        h("li", {}, [h("time", { class: "log-time", text: entry.time }), ` ${entry.text}`]),
+      );
+      while (logItems.children.length > MAX_LOG_ENTRIES) logItems.firstElementChild?.remove();
+      logSummary.textContent = `Activity log (${activity.size})`;
+      logBox.hidden = false;
+      // Follow new lines unless the reader has scrolled up.
+      if (atEnd) logList.scrollTop = logList.scrollHeight;
+    };
 
     const expand = h("button", { class: "btn", text: "Expand all", attrs: { type: "button" } });
     const collapse = h("button", { class: "btn", text: "Collapse all", attrs: { type: "button" } });
@@ -317,7 +346,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         ]),
       );
     }
-    children.push(explainBar, layoutHost);
+    children.push(explainBar, logBox, layoutHost);
     if (analysis.moves.length > 0) children.push(renderMoves(analysis.moves));
     if (analysis.listings.length > 0) {
       children.push(
@@ -347,6 +376,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       // Replacing the controls would drop focus to the page; keep it inside the dialog.
       const hadFocus = explainBar.contains(root.activeElement);
       explainLine.textContent = text;
+      note(text);
       explainControls.replaceChildren(...controls);
       explainExtra.replaceChildren();
       explainBar.removeAttribute("role");
@@ -502,12 +532,16 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
         }
         setBar(estimate, [button("Cancel explanations", () => abort.abort())]);
         await ctl.run(plan, abort.signal, {
-          onState: (key, state) => paintKey(key, state, label),
+          onState: (key, state) => {
+            if (state.kind === "failed") note(`A section failed: ${state.message}`);
+            paintKey(key, state, label);
+          },
           onProgress: (done, total) => {
             // The estimate stays until the first section finishes.
             if (done === 0) return;
             const text = `Explained ${done} of ${total} sections`;
             explainLine.textContent = text;
+            note(text);
             if (done === total || done % 5 === 0) status.textContent = text;
           },
         });
