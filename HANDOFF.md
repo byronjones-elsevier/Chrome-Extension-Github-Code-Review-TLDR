@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T03:00:00Z
+Outstanding work only. Last updated: 2026-12-18T04:00:00Z
 
 ## Status
 
@@ -33,7 +33,7 @@ None.
 
 ## Known issues, risks, and unverified areas
 
-- Local models are untested against a real server. The owner will try one (Ollama, LM Studio, or llama.cpp; see README "Local models"). Report which server and model, what the dialog showed, and any error text; the format fallback, output parsing, and the local-refusal message are the parts to confirm. The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes.
+- The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes. Local models were verified once (Gemma 4 E2B instruction-tuned); Ollama, LM Studio, and llama.cpp specifically are not each confirmed.
 - The pull request description is read with selectors (`.js-discussion .js-comment-body` and three others in `src/content/description.ts`) tested only against a mock page. On a real PR with "Include the pull request description" on, open the consent preview and confirm the description appears; if not, send the page's description markup (tag, class, `data-*` names) so the selector can be fixed. A miss sends nothing in its place.
 - The owner confirmed the production build on a private repository (button, diff load). In GitHub's classic UI the button sits beside "Review changes"; in the new experience it sits beside the Diff settings gear on the Files changed view, which is covered by an automated test against a mock of that markup only; the owner supplied the markup and has not yet confirmed the placement on the real page (H-11).
 - The options page keeps no unsaved edits across actions that redraw it (testing a provider while the settings form has unsaved changes discards them).

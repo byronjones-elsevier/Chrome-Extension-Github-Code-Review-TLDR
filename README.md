@@ -62,7 +62,8 @@ Add a provider of type OpenAI-compatible with an empty key field:
 | LM Studio | `http://localhost:1234/v1` |
 | llama.cpp `llama-server` | `http://localhost:8080/v1` |
 
-Use the model name the server lists. Tips:
+Use the model name the server lists. Verified with Gemma 4 E2B (instruction-tuned)
+running locally. Tips:
 
 - Ollama refuses requests from browser extensions unless it is started with
   `OLLAMA_ORIGINS=chrome-extension://*`. A 403 from a local address points to this.
