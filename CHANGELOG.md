@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### feat/pr-description: send the pull request description when enabled
+
+- Branch: `feat/pr-description`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T02:00:00Z
+- What it did:
+  - The setting "Include the pull request description" now works (H-14). The content script reads the rendered description from the Conversation page, or fetches that page with the user's own session from the Files changed view, only when the setting is on. It is cut to 2,000 characters, redacted like the code, fenced as data in the prompt, counted in the size estimate and the cache key, and shown in the consent preview. A missing description sends nothing.
+- Spec and docs: ENGINEERING.md sections 3.1 and 5.5; HANDOFF (H-14 done, selector risk added).
+- Verification: unit tests for the reader, the cut, redaction, fencing, preview, and the cache key; an end-to-end test that nothing is sent by default and that, when enabled, the description from the PR page is sent redacted. Typecheck, lint, format check, Markdown lint pass. Not exercised: a real GitHub page; the selectors are checked only against a mock.
+- Notes: the framing allowance in the prompt budget grew from 300 to 400 characters for the new label and fences.
+
+---
+
 ### docs/close-h12: accept D-19 and close account sign-in
 
 - Branch: `docs/close-h12`, base `main`

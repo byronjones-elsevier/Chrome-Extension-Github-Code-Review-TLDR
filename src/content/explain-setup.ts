@@ -7,6 +7,7 @@ import {
   type ExplainDeps,
 } from "../ai/orchestrator";
 import type { PullRoute } from "../shared/route";
+import { readDescription } from "./description";
 import { cacheClient } from "./cache-client";
 import { endConsent, requestConsent, sendConsent } from "./consent-client";
 import { createLlmClient } from "./llm-client";
@@ -39,6 +40,7 @@ export async function createExplainController(
     maxInputTokensPerRequest: settings.limits.maxInputTokensPerRequest,
     concurrency: settings.limits.concurrency,
     title: settings.privacy.includePrTitle ? title : undefined,
+    description: settings.privacy.includePrDescription ? await readDescription(route) : undefined,
   };
   const repo = `${route.owner}/${route.repo}`;
   const client = createLlmClient(active.id, active.endpoint, repo, dialogId);

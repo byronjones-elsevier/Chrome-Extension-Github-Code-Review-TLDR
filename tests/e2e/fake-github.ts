@@ -119,6 +119,15 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
           ),
         );
       }
+      if (url.pathname === "/octo/repo/pull/8") {
+        // The Conversation view carries the description; the Files changed view does not.
+        return html(
+          page("Fix pricing", true).replace(
+            "</main>",
+            `<div class="js-discussion"><div class="js-comment-body"><p>Rounds prices to cents.</p><p>Staging key sk-${"d".repeat(30)}</p></div></div></main>`,
+          ),
+        );
+      }
       return html(page("Fix pricing", true));
     },
   );

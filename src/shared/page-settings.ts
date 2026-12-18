@@ -15,6 +15,7 @@ export interface PageSettings {
   privacy: {
     redactSecrets: boolean;
     includePrTitle: boolean;
+    includePrDescription: boolean;
     confirmAboveTokens: number;
     excludeGlobs: string[];
   };
@@ -39,6 +40,7 @@ export function pageSettings(settings: Settings): PageSettings {
     privacy: {
       redactSecrets: settings.privacy.redactSecrets,
       includePrTitle: settings.privacy.includePrTitle,
+      includePrDescription: settings.privacy.includePrDescription,
       confirmAboveTokens: settings.privacy.confirmAboveTokens,
       excludeGlobs: [...settings.privacy.excludeGlobs],
     },
@@ -53,6 +55,7 @@ export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   privacy: {
     redactSecrets: true,
     includePrTitle: true,
+    includePrDescription: false,
     confirmAboveTokens: 50_000,
     excludeGlobs: [...DEFAULT_EXCLUDE_GLOBS],
   },

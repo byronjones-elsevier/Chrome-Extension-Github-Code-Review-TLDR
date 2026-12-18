@@ -57,8 +57,8 @@ export function languageOf(path: string): string | undefined {
  * this estimate never exceeds the real prompt.
  */
 export const FRAGMENT_FIXED_CHARS = 200;
-/** Allowance for the repair note, title label, and separators. */
-export const FRAMING_CHARS = 300;
+/** Allowance for the repair note, title and description labels, fences, and separators. */
+export const FRAMING_CHARS = 400;
 
 export function buildSystemPrompt(options: PromptOptions): string {
   const length = options.detail === "brief" ? "one sentence" : "at most three sentences";
@@ -81,9 +81,17 @@ function pickFence(texts: readonly string[]): string {
 
 export function buildUserPrompt(
   items: readonly PromptItem[],
-  extra: { title?: string | undefined; repair?: boolean } = {},
+  extra: {
+    title?: string | undefined;
+    description?: string | undefined;
+    repair?: boolean;
+  } = {},
 ): string {
-  const fence = pickFence([...items.map((item) => item.diff), extra.title ?? ""]);
+  const fence = pickFence([
+    ...items.map((item) => item.diff),
+    extra.title ?? "",
+    extra.description ?? "",
+  ]);
   const parts: string[] = [];
   if (extra.repair === true) {
     parts.push(
@@ -92,6 +100,9 @@ export function buildUserPrompt(
   }
   if (extra.title !== undefined && extra.title !== "") {
     parts.push(`Pull request title (data):\n${extra.title}`);
+  }
+  if (extra.description !== undefined && extra.description !== "") {
+    parts.push(`Pull request description (data):\n${fence}\n${extra.description}\n${fence}`);
   }
   for (const item of items) {
     const language = languageOf(item.path);
