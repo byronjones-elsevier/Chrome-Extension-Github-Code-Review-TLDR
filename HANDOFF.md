@@ -1,16 +1,16 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T12:00:00Z
+Outstanding work only. Last updated: 2026-12-18T13:00:00Z
 
 ## Status
 
 - In flight: none. The M6 branch completes its task.
 - Verified 2026-12-17T23:59:00Z: `make check`, `make test/package`, `make test/e2e`, `make build`, and `npm audit` pass locally.
-- `AUTO_CI` is `true` (repository variable), so CI runs on every push and pull request as well as on demand. The first automatic run passed on GitHub.
+- `AUTO_CI` is `true` (repository variable), so CI runs on every push and pull request as well as on demand. The first automatic run passed on GitHub, and so did the first release run.
 
 ## Resume here
 
-Account sign-in is closed: the owner accepted D-19 (the user supplies an API key). Pick H-15 (confirm explanations against real providers). To cut the first release, push a tag matching `package.json` (for example `v0.1.0`).
+Account sign-in is closed: the owner accepted D-19 (the user supplies an API key). Pick H-15 (confirm explanations against real providers). Version 0.1.0 is released (the release workflow ran once and published the zip, checksum, and SBOM); it was tested only with a local model. A later release needs `package.json` bumped and a matching `v` tag pushed.
 
 ## In progress
 
