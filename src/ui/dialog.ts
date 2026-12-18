@@ -446,11 +446,13 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
       });
     }
 
-    let contextLogged = false;
+    let loggedContext = "";
     function showContext(context: PullContext): void {
-      if (!contextLogged) {
-        contextLogged = true;
-        for (const line of contextNotes(context)) note(line);
+      // Each run reloads the settings, so log again only when the context changed.
+      const notes = contextNotes(context);
+      if (notes.join("\n") !== loggedContext) {
+        loggedContext = notes.join("\n");
+        for (const line of notes) note(line);
       }
       const parts: HTMLElement[] = [];
       const block = (heading: string, requested: boolean, text: string | undefined): void => {

@@ -47,6 +47,13 @@ describe("titleFrom", () => {
       titleFrom(withTab({}, "Fix pricing by alice · Pull Request #20 · octo/repo · GitHub")),
     ).toBe("Fix pricing");
     expect(titleFrom(withTab({}, "Fix: a · b · Pull Request #3 · octo/repo"))).toBe("Fix: a · b");
+    // A "by" inside the title is not mistaken for the author.
+    expect(
+      titleFrom(withTab({}, "Sort by name by alice · Pull Request #20 · octo/repo · GitHub")),
+    ).toBe("Sort by name");
+    expect(titleFrom(withTab({}, "Bump x by dependabot[bot] · Pull Request #4 · octo/repo"))).toBe(
+      "Bump x",
+    );
   });
 
   it("returns undefined when nothing identifies a title", () => {

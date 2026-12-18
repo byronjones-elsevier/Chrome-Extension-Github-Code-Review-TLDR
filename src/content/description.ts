@@ -22,7 +22,7 @@ export function titleFrom(doc: Document): string | undefined {
     const text = doc.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim();
     if (text !== undefined && text !== "") return text;
   }
-  const tab = /^(.+?)(?: by [^·]+)? · Pull Request #\d+\b/.exec(doc.title ?? "");
+  const tab = /^(.+?)(?: by [\w.[\]-]+)? · Pull Request #\d+\b/.exec(doc.title ?? "");
   const text = tab?.[1]?.trim();
   return text === undefined || text === "" ? undefined : text;
 }

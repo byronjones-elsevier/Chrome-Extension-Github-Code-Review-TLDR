@@ -249,7 +249,7 @@ settings. Precedence when several match is given in section 5.4.
   the title and the description as they are sent (redacted when redaction is on,
   the description cut to its limit), or the reason there is none ("Turned off in
   settings" or "Not found on this page, so none is sent"). The activity log MUST
-  record the same facts once per dialog, with each value shortened to one line.
+  record the same facts, with each value shortened to one line, and record them again when a later run in the same dialog finds them changed.
   The title is read from the classic header, the new experience's page header
   (`data-component="PH_Title"`), or the tab title; when none is found the dialog
   header shows a plain fallback and no title is sent.
@@ -1225,7 +1225,8 @@ Load the unpacked extension from `dist/` at `chrome://extensions`.
 
 The workflow `.github/workflows/ci.yml` is manual by default (`githubactions.md`):
 it always supports `workflow_dispatch`, and the `push` and `pull_request`
-triggers only run when the repository variable `AUTO_CI` is `true`. A run
+triggers only run when the repository variable `AUTO_CI` is `true`. The owner
+has set it to `true`; unsetting it returns the workflow to manual runs. A run
 runs `make ci/all`: install with `npm ci`, format check, typecheck, lint,
 Markdown lint, unit and end-to-end tests, build, `npm audit --omit=dev`,
 package, checksum, SBOM, zip verification, and an install of the zip on a fresh
