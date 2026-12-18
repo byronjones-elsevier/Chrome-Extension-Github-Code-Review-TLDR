@@ -5,6 +5,7 @@ import { createExplainController } from "./explain-setup";
 import { requestProviders, selectProvider } from "./providers-client";
 import { h } from "../ui/dom";
 import styles from "../ui/styles.css?inline";
+import { titleFrom } from "./description";
 import { loadFocusedDiff } from "./load";
 
 const HOST_ID = "gfd-host";
@@ -75,9 +76,9 @@ function sameRoute(a: PullRoute, b: PullRoute): boolean {
   return a.owner === b.owner && a.repo === b.repo && a.number === b.number;
 }
 
+/** The title for the dialog header, with a plain fallback so the header is never empty. */
 function pullTitle(route: PullRoute): string {
-  const text = document.querySelector(".js-issue-title")?.textContent?.trim();
-  return text !== undefined && text !== "" ? text : `pull request ${route.number}`;
+  return titleFrom(document) ?? `pull request ${route.number}`;
 }
 
 let observer: MutationObserver | null = null;
@@ -141,7 +142,7 @@ function mount(route: PullRoute): void {
     title: pullTitle(route),
     load: (signal) => loadFocusedDiff(route, signal),
     providers: { load: requestProviders, select: selectProvider },
-    explain: () => createExplainController(route, pullTitle(route), dialogId),
+    explain: () => createExplainController(route, titleFrom(document), dialogId),
   });
   const button = h("button", {
     class: "open-btn",

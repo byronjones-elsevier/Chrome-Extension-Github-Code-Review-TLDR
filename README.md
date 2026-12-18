@@ -47,7 +47,10 @@ icon on the extension's card. To roll back, load the previous release's zip.
    repository: "Send once" (this dialog only), "Always for this repo", or
    "Cancel", with a preview of the exact payload. Secrets are redacted and
    excluded paths are never sent.
-4. The bar above the sections shows the latest status. Open "Activity log" below
+4. With "Include the pull request description" on, open "Pull request context
+   sent with each request" in the dialog to see the title and description
+   exactly as they are sent, or why there is none.
+5. The bar above the sections shows the latest status. Open "Activity log" below
    it to scroll back through every status line and section error of the run.
 
 Keys stay on your device and are never exported. Nothing is sent anywhere

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { descriptionFrom } from "../../src/content/description";
+import { descriptionFrom, titleFrom } from "../../src/content/description";
 import { MAX_DESCRIPTION_CHARS } from "../../src/shared/constants";
 
 /** A stand-in document that answers `querySelector` from a selector-to-text map. */
@@ -28,5 +28,29 @@ describe("descriptionFrom", () => {
     const text = descriptionFrom(doc({ ".js-discussion .js-comment-body": "x".repeat(50_000) }));
     expect(text?.length).toBe(MAX_DESCRIPTION_CHARS + 1);
     vi.restoreAllMocks();
+  });
+});
+
+describe("titleFrom", () => {
+  const withTab = (map: Record<string, string>, tab?: string): Document =>
+    ({ ...doc(map), title: tab }) as unknown as Document;
+
+  it("reads the classic header, then the new experience's page header", () => {
+    expect(titleFrom(withTab({ ".js-issue-title": "  Fix\n pricing " }))).toBe("Fix pricing");
+    expect(titleFrom(withTab({ '[data-component="PH_Title"]': "New header title" }))).toBe(
+      "New header title",
+    );
+  });
+
+  it("falls back to the tab title, without the author, number, or repository", () => {
+    expect(
+      titleFrom(withTab({}, "Fix pricing by alice · Pull Request #20 · octo/repo · GitHub")),
+    ).toBe("Fix pricing");
+    expect(titleFrom(withTab({}, "Fix: a · b · Pull Request #3 · octo/repo"))).toBe("Fix: a · b");
+  });
+
+  it("returns undefined when nothing identifies a title", () => {
+    expect(titleFrom(withTab({}, "octo/repo: code"))).toBeUndefined();
+    expect(titleFrom(withTab({}))).toBeUndefined();
   });
 });
