@@ -12,6 +12,7 @@ import type { DiffError } from "../shared/errors";
 import type { PullRoute } from "../shared/route";
 import { ActivityLog, MAX_LOG_ENTRIES } from "./activity-log";
 import { h } from "./dom";
+import { waitText } from "./wait-text";
 import { renderInline } from "./inline";
 import { renderSection } from "./render-diff";
 
@@ -533,20 +534,58 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
           status.textContent = estimate;
         }
         setBar(estimate, [button("Cancel explanations", () => abort.abort())]);
-        await ctl.run(plan, abort.signal, {
-          onState: (key, state) => {
-            if (state.kind === "failed") note(`A section failed: ${state.message}`);
-            paintKey(key, state, label);
-          },
-          onProgress: (done, total) => {
-            // The estimate stays until the first section finishes.
-            if (done === 0) return;
-            const text = `Explained ${done} of ${total} sections`;
-            explainLine.textContent = text;
-            note(text);
-            if (done === total || done % 5 === 0) status.textContent = text;
-          },
-        });
+        // A slow model gives no sign of life until it answers, so count the wait aloud.
+        const open = new Map<number, number>();
+        let sentCount = 0;
+        let explained = 0;
+        const paintWait = (): void => {
+          if (open.size === 0) return;
+          const oldest = Math.min(...open.values());
+          explainLine.textContent = waitText(label, {
+            inFlight: open.size,
+            sent: sentCount,
+            planned: requests,
+            explained,
+            sections: count,
+            elapsedMs: Date.now() - oldest,
+            timeoutMs: ctl.requestTimeoutMs,
+          });
+        };
+        const ticker = setInterval(paintWait, 1000);
+        try {
+          await ctl.run(plan, abort.signal, {
+            onRequest: ({ phase, sent }) => {
+              if (phase === "start") {
+                open.set(sent, Date.now());
+                sentCount = Math.max(sentCount, sent);
+                note(`Sent request ${sent} to ${label}.`);
+                paintWait();
+              } else {
+                open.delete(sent);
+                // Back to the section count once nothing is open.
+                if (open.size === 0 && explained > 0) {
+                  explainLine.textContent = `Explained ${explained} of ${count} sections`;
+                }
+              }
+            },
+            onState: (key, state) => {
+              if (state.kind === "failed") note(`A section failed: ${state.message}`);
+              paintKey(key, state, label);
+            },
+            onProgress: (done, total) => {
+              explained = done;
+              // The estimate stays until the first section finishes.
+              if (done === 0) return;
+              const text = `Explained ${done} of ${total} sections`;
+              if (open.size === 0) explainLine.textContent = text;
+              else paintWait();
+              note(text);
+              if (done === total || done % 5 === 0) status.textContent = text;
+            },
+          });
+        } finally {
+          clearInterval(ticker);
+        }
         if (abort.signal.aborted) {
           if (loadSignal.aborted || !dialog.open) return;
           for (const section of sectionsWhere((state) => state?.kind === "pending")) {

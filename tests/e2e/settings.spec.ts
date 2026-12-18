@@ -43,6 +43,7 @@ test.afterAll(async () => {
 test.beforeEach(async () => {
   provider.requests.length = 0;
   provider.acceptKey = undefined;
+  provider.delayMs = 0;
   const worker = context.serviceWorkers()[0];
   await worker?.evaluate(() => chrome.storage.local.clear());
   await worker?.evaluate(() => chrome.storage.session.clear());
@@ -337,6 +338,22 @@ test("explains sections, labels them AI-generated, renders text only, and reuses
   await expect(page.locator(".explain-text").first()).toBeVisible();
   await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
   expect(provider.requests.length).toBe(requests);
+});
+
+test("shows that a slow model is still working, then returns to the section count (REQ-UI-8)", async () => {
+  await signIn();
+  await allowSending();
+  provider.delayMs = 2500;
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/8/files");
+  await page.getByRole("button", { name: /TL;DR/ }).click();
+  const bar = page.locator(".explainbar");
+  await expect(bar).toContainText(/Waiting for Local Claude \(test-model\): \d+ requests? open/);
+  await expect(bar).toContainText("Each request times out after 90 s.");
+  await expect(bar).toContainText(/[1-9] s so far/);
+  await expect(bar).toContainText("Explanations finished.");
+  await page.locator(".log summary").click();
+  await expect(page.locator(".log-list")).toContainText("Sent request 1 to Local Claude");
 });
 
 test("has no accessibility violations in the dialog with explanations (REQ-A11Y-*)", async () => {

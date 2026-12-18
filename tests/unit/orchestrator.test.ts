@@ -155,6 +155,37 @@ describe("planExplanations", () => {
   });
 });
 
+describe("request events", () => {
+  it("reports each request as it starts and ends, repair retries included, even on failure", async () => {
+    const calls: string[] = [];
+    let n = 0;
+    const d: ExplainDeps = {
+      cache: memoryCache(),
+      explain: () => {
+        n += 1;
+        return Promise.resolve(
+          n === 1
+            ? { ok: false, error: { code: "bad_output", message: "bad" } }
+            : { ok: false, error: { code: "server", message: "down" } },
+        );
+      },
+    };
+    const plan = await planExplanations([section("a.ts", "1", "x")], config, d);
+    await runPlan(
+      plan,
+      config,
+      d,
+      {
+        onState: () => {},
+        onProgress: () => {},
+        onRequest: (event) => calls.push(`${event.phase}${event.sent}`),
+      },
+      new AbortController().signal,
+    );
+    expect(calls).toEqual(["start1", "end1", "start2", "end2"]);
+  });
+});
+
 describe("runPlan (REQ-AI-5 to REQ-AI-7)", () => {
   it("fills in explanations, caches them, and makes no request on a second run", async () => {
     const cache = memoryCache();

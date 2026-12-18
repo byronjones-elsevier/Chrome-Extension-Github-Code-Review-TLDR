@@ -79,6 +79,9 @@ running locally. Tips:
   stepping down when the server refuses; replies wrapped in a code fence or a
   `<think>` block are accepted. Small models may still return unusable output
   for some sections, which show "Explanation unavailable" with Retry failed.
+- A slow model gives no output until it finishes a request. The bar above the
+  sections counts the wait ("Waiting for ...: 2 requests open, 42 s so far") and
+  the timeout it will stop at, so you can tell it is working.
 - Reasoning models spend output tokens thinking; raise "Max output tokens" for
   the provider if explanations come back empty.
 
