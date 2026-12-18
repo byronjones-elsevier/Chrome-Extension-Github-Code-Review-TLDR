@@ -5,7 +5,7 @@ only materially relevant changes (formatting, comment-only, import reordering,
 and pure moves or renames are hidden but one click away) and adds an
 AI-generated explanation to each remaining section, in a dialog on the PR page.
 
-Status: milestones M0 (scaffold) and M1 (button, diff fetch, parser, dialog) are built. Filtering and AI explanations are not built yet.
+Status: milestones M0 to M6 are built: focused diff, provider settings, AI explanations, consent and redaction, and packaging. Account sign-in (OIDC) is not built; see `HANDOFF.md`.
 
 ## Highlights
 
@@ -22,24 +22,61 @@ Status: milestones M0 (scaffold) and M1 (button, diff fetch, parser, dialog) are
 - [`CHANGELOG.md`](CHANGELOG.md): history.
 - [`AGENTS.md`](AGENTS.md): guidance for AI agents.
 
-## Build and install
+## Install
 
-Requires Node 24 or later.
+Version 1 is delivered as a zip from the repository's Releases page (private
+repository, so it is not on the Chrome Web Store).
+
+1. Download `github-focused-diff-<version>.zip` and its `.sha256`, then check it:
+   `shasum -a 256 -c github-focused-diff-<version>.zip.sha256`.
+2. Unzip it into a folder you will keep.
+3. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked",
+   and select the folder. Chrome 120 or later is required.
+
+To update, unzip the new version over the same folder and press the reload
+icon on the extension's card. To roll back, load the previous release's zip.
+
+## Use
+
+1. Open a pull request on github.com and press the **TL;DR** button. The
+   focused diff opens in a dialog; hidden changes are one click away.
+2. For explanations, open the extension's settings, add a provider (Anthropic or
+   an OpenAI-compatible endpoint), and save. Chrome asks you to allow that one
+   address. Use "Test connection" to check the key.
+3. Under the default Privacy setting the dialog asks before sending code from a
+   repository: "Send once" (this dialog only), "Always for this repo", or
+   "Cancel", with a preview of the exact payload. Secrets are redacted and
+   excluded paths are never sent.
+
+Keys stay on your device and are never exported. Nothing is sent anywhere
+except to the provider you configure. There is no telemetry.
+
+## Troubleshooting
+
+- No TL;DR button: reload the PR page; the extension only runs on
+  `github.com/OWNER/REPO/pull/NUMBER`.
+- "Could not load the diff": sign in to GitHub in the same browser profile; for
+  a private repository the diff is fetched with your session.
+- "Permission needed for" a host: open settings and save the provider again to
+  grant that address.
+- A provider error names the cause (rejected key, rate limit, timeout); retry
+  from the dialog.
+
+## Develop
+
+Requires Node 24 or later. `make` lists every target.
 
 ```bash
-npm ci
-npm run build      # typecheck, then bundle into dist/
-npm test           # unit tests
-npm run test:e2e   # end-to-end tests (first run: npx playwright install chromium)
-npm run package    # zip dist/ for distribution
+make check             # typecheck, lint, format check, unit tests
+make deps/browsers     # first run: install the Playwright browser
+make test/e2e          # end-to-end tests
+make release/verify    # zip to artifacts/, checksum, verify
+make test/package      # install that zip on a fresh browser profile
+make sbom              # CycloneDX SBOM in artifacts/sbom/
 ```
 
-`make` lists equivalent targets (`make check`, `make release/package`,
-`make sbom`).
-
-Load the built `dist/` folder at `chrome://extensions` with Developer mode on
-and choose "Load unpacked". All scripts are listed in `ENGINEERING.md`
-section 10.1.
+The equivalent npm scripts are listed in `ENGINEERING.md` section 10.1. To run
+the unpacked build, load `dist/` after `make build`.
 
 ## License
 
