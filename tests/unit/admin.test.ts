@@ -228,6 +228,19 @@ describe("testConnection (REQ-PROV-4)", () => {
     expect(result).toMatchObject({ ok: true, structured: { ok: false } });
   });
 
+  it("warns when the JSON adds a property the schema forbids", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(chat("OK"))
+      .mockResolvedValueOnce(chat('{"status":"ok","extra":1}'));
+    const result = await handleAdminMessage(
+      { type: "testConnection", providerId: "p1" },
+      options,
+      await localDeps(fetchImpl),
+    );
+    expect(result).toMatchObject({ ok: true, structured: { ok: false } });
+  });
+
   it("warns when the JSON has the wrong shape", async () => {
     const fetchImpl = vi
       .fn()
