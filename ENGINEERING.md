@@ -1449,7 +1449,7 @@ Alternatives considered and rejected for D-19:
   tokens or cookies). Not offered to third-party apps, against the terms, and
   liable to break without notice.
 
-Decision for now: the user supplies an API key. The options page offers two
+Accepted by the owner on 2026-12-18. Decision for now: the user supplies an API key. The options page offers two
 ways to keep it, chosen per provider by "Remember API key on this device":
 persistent in `storage.local` (survives restarts) or session-only in
 `storage.session` (cleared when the browser closes). Both are held in the

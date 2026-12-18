@@ -7,6 +7,18 @@ and are not recorded here.
 
 ---
 
+### docs/close-h12: accept D-19 and close account sign-in
+
+- Branch: `docs/close-h12`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T01:00:00Z
+- What it did:
+  - Recorded the owner's acceptance of D-19 (the user supplies an API key) and removed H-12 and its pending decision from HANDOFF. No code changed.
+- Spec and docs: ENGINEERING.md D-19; HANDOFF.
+- Verification: documents only; Markdown lint and format checks pass.
+
+---
+
 ### feat/oidc-design: research and decision record for account sign-in (H-12)
 
 - Branch: `feat/oidc-design`, base `main`
