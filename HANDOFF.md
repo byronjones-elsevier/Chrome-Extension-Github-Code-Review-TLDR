@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T07:00:00Z
+Outstanding work only. Last updated: 2026-12-18T08:00:00Z
 
 ## Status
 
@@ -22,7 +22,6 @@ None.
 | --- | --- | --- | --- | --- | --- |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
 | H-15 | Confirm explanations against real providers (Anthropic `tool_choice`, OpenAI `json_schema` strict with this schema) | Only a local fake provider was exercised | One real run on each provider; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
-| H-11 | Find the header container for the Conversation view in GitHub's new experience. The Files changed view is handled (beside the Diff settings gear); the Conversation view still uses the fixed bottom-right fallback | The button should sit in the header there too | Selector added with a note on the UI and view it targets; fixed fallback still covers a miss. Needs the container's tag, class, and `data-*` names from the new-experience Conversation page | Byron Jones | none |
 
 ## Decisions needed
 
@@ -34,7 +33,7 @@ None.
 
 - The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes. Local models were verified once (Gemma 4 E2B instruction-tuned); Ollama, LM Studio, and llama.cpp specifically are not each confirmed.
 - The pull request description is read with selectors (`.js-discussion .js-comment-body` and three others in `src/content/description.ts`) tested only against a mock page. On a real PR with "Include the pull request description" on, open the consent preview and confirm the description appears; if not, send the page's description markup (tag, class, `data-*` names) so the selector can be fixed. A miss sends nothing in its place.
-- The owner confirmed the production build on a private repository (button, diff load). In GitHub's classic UI the button sits beside "Review changes"; in the new experience it sits beside the Diff settings gear on the Files changed view, which is covered by an automated test against a mock of that markup only; the owner supplied the markup and has not yet confirmed the placement on the real page (H-11).
+- The owner confirmed the production build on a private repository (button, diff load). In GitHub's classic UI the button sits beside "Review changes"; in the new experience it sits beside the Diff settings gear on the Files changed view and first in the page-header actions row (`data-component="PH_Actions"`) on the Conversation view. Both are covered by automated tests against mocks of the owner's markup only; the placement on the real Conversation page is not yet confirmed (the fixed fallback covers a miss).
 - The options page keeps no unsaved edits across actions that redraw it (testing a provider while the settings form has unsaved changes discards them).
 - The permission prompt for a provider origin (`chrome.permissions.request`) cannot be driven by Playwright; the e2e build pre-grants local origins, so the real prompt is untested by automation. Please check it once with a real provider.
 - The hide rate and the false-hide rate of the filters on real pull requests are unmeasured; the lexer sees one block, not the whole file (ENGINEERING.md 5.2 limits, 11.2).

@@ -245,6 +245,17 @@ test("sits beside the diff settings gear in GitHub's new experience (REQ-PAGE-2)
   await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
 });
 
+test("sits first in the actions row of the new Conversation header (REQ-PAGE-2)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://github.com/octo/repo/pull/13");
+  const row = page.locator('[data-component="PH_Actions"]');
+  await expect(row.locator("> #gfd-host")).toHaveCount(1);
+  await expect(page.locator("#gfd-host.fixed")).toHaveCount(0);
+  // The button comes before the Preview menu, in the same row.
+  await expect(row.locator("> #gfd-host + .Launcher__vqrsva")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
+});
+
 test("keeps the dialog header and close button fixed while the content scrolls (REQ-UI-2)", async () => {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1280, height: 500 });

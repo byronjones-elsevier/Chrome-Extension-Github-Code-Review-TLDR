@@ -110,6 +110,16 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
           ),
         );
       }
+      if (url.pathname === "/octo/repo/pull/13") {
+        // The new experience's Conversation header: the actions row holds the Preview menu,
+        // the Code menu, and the notification bell (markup trimmed from a real page).
+        return html(
+          page("New conversation header", false).replace(
+            "</main>",
+            `<div class="prc-PageHeader-Actions-wawWm flex-items-center gap-2 position-relative" data-component="PH_Actions"><div class="Launcher__vqrsva"><button aria-label="Preview: Overview preview options" aria-haspopup="true"><span data-component="Label">Preview</span></button></div><div class="d-flex gap-2"><button data-component="Button" type="button" aria-label="Code">Code</button><button data-component="IconButton" type="button" data-telemetry-action="pull_requests.notifications.unsubscribe" aria-label="Unsubscribe">Bell</button></div></div></main>`,
+          ),
+        );
+      }
       if (url.pathname === "/octo/repo/pull/10") {
         // Only a hidden header copy exists, like a sticky header that is not showing.
         return html(

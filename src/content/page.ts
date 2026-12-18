@@ -23,9 +23,12 @@ interface FoundAnchor {
 
 /**
  * Preferred places for the button, tried in order (REQ-PAGE-2). The first two
- * are GitHub's classic header; the last is the new experience, where class
- * names are generated, so it is found through a stable telemetry attribute and
- * the host goes just before the gear button's container.
+ * are GitHub's classic header. The rest are the new experience, where class
+ * names are generated, so they are found through stable attributes: the Files
+ * changed view through the gear button's telemetry attribute (the host goes
+ * just before the gear's container), and the Conversation view through the page
+ * header's actions row, `data-component="PH_Actions"` (the host goes first in
+ * the row, before the Preview menu).
  */
 const ANCHORS: AnchorRule[] = [
   { selector: ".pr-review-tools", container: (match) => match, insert: "prepend" },
@@ -35,6 +38,7 @@ const ANCHORS: AnchorRule[] = [
     container: (match) => match.parentElement,
     insert: "before",
   },
+  { selector: '[data-component="PH_Actions"]', container: (match) => match, insert: "prepend" },
 ];
 
 interface Mounted {
