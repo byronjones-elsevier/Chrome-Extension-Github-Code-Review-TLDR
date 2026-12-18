@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### fix/cache-key-title: include the sent title in the explanation cache key
+
+- Branch: `fix/cache-key-title`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T14:00:00Z
+- What it did:
+  - The pull request title goes into every request but was not part of the cache key, so an unchanged diff under a changed title could show an explanation cached for the old title. The key now includes the sent title (redacted) when one is sent.
+  - The title and description parts of the key are labelled, so a title and a description with the same text can no longer produce the same key.
+  - ENGINEERING.md 4.5 states what the key holds and why.
+- Spec and docs: ENGINEERING.md section 4.5; HANDOFF.
+- Verification: a unit test that the same sent title and description hit the cache and that a changed title, a removed title, and a title moved into the description each miss. Typecheck, lint, format check, Markdown lint, and the unit and end-to-end suites pass.
+- Notes: explanations cached before this change under the old key are not found again, so the first run after updating asks the provider once more; nothing breaks. Found by the owner's Copilot code review of the released code.
+
+---
+
 ### docs/release-v010: record the first release
 
 - Branch: `docs/release-v010`, base `main`

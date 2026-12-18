@@ -357,6 +357,27 @@ describe("review fixes", () => {
     expect(Object.keys(cache.store)).toEqual(without);
   });
 
+  it("reuses an explanation only for the same sent title and description", async () => {
+    const cache = memoryCache();
+    const d = { explain: vi.fn(goodModel()), cache };
+    const s = section("a.ts", "1", "x");
+    const titled = { ...config, title: "Fix pricing" };
+    await run(await planExplanations([s], titled, d), d);
+
+    const again = await planExplanations([s], titled, d);
+    expect(again.states.get(s.key)).toMatchObject({ kind: "done" });
+
+    // A changed title, a title removed, or a title moved into the description is a miss.
+    for (const other of [
+      { ...config, title: "Fix pricing and tax" },
+      config,
+      { ...config, description: "Fix pricing" },
+    ]) {
+      const plan = await planExplanations([s], other, d);
+      expect(plan.states.get(s.key)).toMatchObject({ kind: "pending" });
+    }
+  });
+
   it("caps sections per request by the output budget", async () => {
     const sections = Array.from({ length: 25 }, (_, i) => section("a.ts", String(i), `v${i}`));
     const plan = await planExplanations(sections, { ...config, maxOutputTokens: 2048 }, deps());

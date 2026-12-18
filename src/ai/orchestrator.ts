@@ -259,8 +259,10 @@ export async function planExplanations(
         config.detail,
         section.filePath,
         diff,
-        // Only when sent, so explanations cached without a description stay valid.
-        ...(description === undefined ? [] : [description]),
+        // Only when sent, and labelled so a title and a description never collide: both go into
+        // the prompt, so an explanation made with different ones must not be reused.
+        ...(title === undefined ? [] : [`title:${title}`]),
+        ...(description === undefined ? [] : [`description:${description}`]),
       ].join("\0"),
     );
     items.push({

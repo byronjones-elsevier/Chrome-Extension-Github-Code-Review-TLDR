@@ -662,13 +662,18 @@ IndexedDB database `focused-diff-cache`, store `explanations`, held by the
 service worker in the extension's own origin (so the options page can clear it
 and page scripts cannot read it; the content script reaches it through the
 `cacheGet` and `cachePut` messages), key
-`sha256(providerId | providerKind | providerHost | model | promptVersion | explainLanguage | detail | path | sent text)`,
-where sent text is the redacted, possibly truncated text of the section.
+`sha256(providerId | providerKind | providerHost | model | promptVersion | explainLanguage | detail | path | sent text | title:<sent title> | description:<sent description>)`,
+where sent text is the redacted, possibly truncated text of the section, and the
+title and description parts are present only when they are sent, as they are sent
+(redacted, and the description cut). They are in the key because both go into the
+prompt, so a changed title or description must not show an explanation made for
+the old one.
 Value: `{summary, category}`. It stores model summaries, which may quote or
 paraphrase the diff, and never the diff itself. Cap 20 MB or 5,000
 entries, least recently used evicted. "Clear cache" on the options page. The
-cache key excludes PR identity on purpose: identical normalized changes reuse
-explanations across PRs and head SHAs.
+cache key excludes PR identity (number, head SHA) on purpose: identical
+normalized changes reuse explanations across PRs and head SHAs, as long as the
+sent title and description match.
 
 ### 4.6 Layout and naming
 
