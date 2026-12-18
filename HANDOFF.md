@@ -21,7 +21,6 @@ None.
 | ID | Item | Reason | Acceptance | Owner | Blocked by |
 | --- | --- | --- | --- | --- | --- |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
-| H-16 | The Makefile has no `clean`, `distclean`, or `purge` targets | They need recursive deletion, which the agent's rules deny, so the owner must decide: add them by hand, or allow the deletion for these lines | Targets added per `agents/makefile.md` section 11 | Byron Jones | none |
 | H-15 | Confirm explanations against real providers (Anthropic `tool_choice`, OpenAI `json_schema` strict with this schema) | Only a local fake provider was exercised | One real run on each provider; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
 
 ## Decisions needed

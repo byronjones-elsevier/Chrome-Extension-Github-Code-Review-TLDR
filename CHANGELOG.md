@@ -19,6 +19,18 @@ and are not recorded here.
 - Spec and docs: ENGINEERING.md REQ-PAGE-2; HANDOFF (H-11 removed, risk note updated).
 - Verification: end-to-end test that the button is the first child of the actions row, before the Preview menu, and not the fixed fallback. Typecheck, lint, format check, Markdown lint, unit and end-to-end suites pass.
 - Notes: the markup was supplied by the owner and trimmed for the mock; the real page has not been checked after this change.
+### feat/makefile-clean: add clean, distclean, and purge
+
+- Branch: `feat/makefile-clean`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T07:00:00Z
+- What it did:
+  - `make clean` removes the build outputs and test reports; `make distclean` also removes `node_modules/` and `.eslintcache`; `make purge` also removes the Playwright browser installed for this project and requires `CONFIRM=yes`, which it checks before touching anything.
+  - `scripts/safe-path.sh` runs before every removal and refuses an empty, absolute, `~`, parent-relative, whitespace or glob path, and any path holding a file tracked by git. It deletes nothing itself.
+  - This closes H-16: the owner chose to have the targets written with `rm -rf` and not run by the agent.
+- Spec and docs: ENGINEERING.md section 10.1; README Develop; HANDOFF (H-16 removed).
+- Verification: unit tests run the guard script against unsafe and safe paths and check the dry-run output (`make -n`) of the three targets, including the order of the guard, the confirmation, and the removal. The cleanup targets themselves were never run.
+- Notes: the guard resolves nothing through symlinks; a path that is a symlink is removed as a link. `purge` removes the Playwright browser for the installed Playwright version, which other projects on the machine may share.
 
 ---
 

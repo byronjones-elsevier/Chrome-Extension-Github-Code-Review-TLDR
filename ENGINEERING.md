@@ -1196,7 +1196,19 @@ for the target list. Main targets:
 | `make sbom` | CycloneDX 1.6 SBOM of runtime dependencies in `artifacts/sbom/` |
 | `make ci/all` | The CI steps in order (`ci/deps`, `ci/lint`, `ci/test`, `ci/build`, `ci/package`) |
 
-`clean`, `distclean`, and `purge` are not provided yet (HANDOFF H-16).
+Cleanup, least to most destructive:
+
+| Target | Removes | Confirmation |
+| --- | --- | --- |
+| `make clean` | `dist/`, `dist-e2e/`, `artifacts/` (with the SBOM), `test-results/`, `playwright-report/`, `coverage/` | None |
+| `make distclean` | What `clean` removes, plus `node_modules/` and `.eslintcache` | None |
+| `make purge` | What `distclean` removes, plus the Playwright browser installed for this project | `CONFIRM=yes` |
+
+Every removal is preceded by `scripts/safe-path.sh`, which refuses an empty,
+absolute, `~`, parent-relative, whitespace or glob path and any path that holds
+a file tracked by git, so an overridden `ARTIFACT_DIR` or `SBOM_DIR` cannot
+delete anything outside the build outputs. `purge` prints what it removes and
+checks `CONFIRM` before it touches anything. Cleaning twice succeeds.
 
 Load the unpacked extension from `dist/` at `chrome://extensions`.
 

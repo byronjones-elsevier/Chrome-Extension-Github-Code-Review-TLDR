@@ -241,8 +241,31 @@ ci/all: ci/lint ci/test ci/package
 # ----------------------------------------------------------------------
 # 11. Housekeeping
 # ----------------------------------------------------------------------
-# Not added yet: the clean, distclean, and purge targets are pending the owner's
-# decision recorded in HANDOFF.md (H-16).
+# Cleanup, least to most destructive. scripts/safe-path.sh runs before every
+# removal and refuses an empty, absolute, parent, or tracked path, so an
+# overridden ARTIFACT_DIR or SBOM_DIR cannot delete anything outside the build
+# outputs. Cleaning twice succeeds.
+CLEAN_PATHS := $(DIST_DIR) $(E2E_DIR) $(ARTIFACT_DIR) $(SBOM_DIR) test-results playwright-report coverage
+DISTCLEAN_PATHS := node_modules .eslintcache
+
+## Remove build outputs and test reports (dist, dist-e2e, artifacts, test-results)
+clean: guard/env-DIST_DIR guard/env-E2E_DIR guard/env-ARTIFACT_DIR guard/env-SBOM_DIR
+	scripts/safe-path.sh $(CLEAN_PATHS)
+	rm -rf -- $(CLEAN_PATHS)
+	@echo "Removed (if present): $(CLEAN_PATHS)"
+
+## Remove build outputs, installed dependencies, and local caches
+distclean: clean
+	scripts/safe-path.sh $(DISTCLEAN_PATHS)
+	rm -rf -- $(DISTCLEAN_PATHS)
+	@echo "Removed (if present): $(DISTCLEAN_PATHS)"
+
+## Remove distclean's files and the Playwright browser this project installed (CONFIRM=yes)
+purge:
+	@echo "purge removes: $(CLEAN_PATHS) $(DISTCLEAN_PATHS) and the Playwright browser installed for this project."
+	@test "$(CONFIRM)" = "yes" || { echo "ERROR: set CONFIRM=yes to purge."; exit 1; }
+	@if [ -x node_modules/.bin/playwright ]; then node_modules/.bin/playwright uninstall; fi
+	$(MAKE) distclean
 
 # ----------------------------------------------------------------------
 # 12. Phony Declarations
@@ -252,3 +275,4 @@ ci/all: ci/lint ci/test ci/package
 .PHONY: typecheck lint fmt fmt/check test test/unit test/e2e test/package test/integration coverage check
 .PHONY: release/package release/checksums release/verify libs-version sbom sbom/install
 .PHONY: ci/deps ci/browsers ci/lint ci/test ci/build ci/package ci/all
+.PHONY: clean distclean purge
