@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### docs/h11-confirmed: record the Conversation placement check
+
+- Branch: `docs/h11-confirmed`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, tester); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T09:00:00Z
+- What it did:
+  - The owner confirmed on the real Conversation page that the button sits first in the page-header actions row, left of Preview. HANDOFF now lists only the Files changed gear placement as unconfirmed on a real page.
+- Spec and docs: HANDOFF.
+- Verification: manual check by the owner. Docs checks run before commit.
+- Notes: none.
+
+---
+
 ### feat/conversation-anchor: place the button in the new Conversation header
 
 - Branch: `feat/conversation-anchor`, base `main`

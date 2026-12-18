@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T08:00:00Z
+Outstanding work only. Last updated: 2026-12-18T09:00:00Z
 
 ## Status
 
@@ -33,7 +33,7 @@ None.
 
 - The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes. Local models were verified once (Gemma 4 E2B instruction-tuned); Ollama, LM Studio, and llama.cpp specifically are not each confirmed.
 - The pull request description is read with selectors (`.js-discussion .js-comment-body` and three others in `src/content/description.ts`) tested only against a mock page. On a real PR with "Include the pull request description" on, open the consent preview and confirm the description appears; if not, send the page's description markup (tag, class, `data-*` names) so the selector can be fixed. A miss sends nothing in its place.
-- The owner confirmed the production build on a private repository (button, diff load). In GitHub's classic UI the button sits beside "Review changes"; in the new experience it sits beside the Diff settings gear on the Files changed view and first in the page-header actions row (`data-component="PH_Actions"`) on the Conversation view. Both are covered by automated tests against mocks of the owner's markup only; the placement on the real Conversation page is not yet confirmed (the fixed fallback covers a miss).
+- The owner confirmed the production build on a private repository (button, diff load) and the Conversation view placement (first in the page-header actions row, left of Preview). In GitHub's classic UI the button sits beside "Review changes"; on the Files changed view of the new experience it sits beside the Diff settings gear, which is covered by an automated test against a mock only and has not been confirmed on the real page.
 - The options page keeps no unsaved edits across actions that redraw it (testing a provider while the settings form has unsaved changes discards them).
 - The permission prompt for a provider origin (`chrome.permissions.request`) cannot be driven by Playwright; the e2e build pre-grants local origins, so the real prompt is untested by automation. Please check it once with a real provider.
 - The hide rate and the false-hide rate of the filters on real pull requests are unmeasured; the lexer sees one block, not the whole file (ENGINEERING.md 5.2 limits, 11.2).
