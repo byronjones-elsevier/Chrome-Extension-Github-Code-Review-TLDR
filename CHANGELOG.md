@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### docs/release-v010: record the first release
+
+- Branch: `docs/release-v010`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, releaser); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T13:00:00Z
+- What it did:
+  - The owner pushed the `v0.1.0` tag. The release workflow's build and publish jobs both passed and published the zip, its SHA-256 file, and the SBOM.
+  - The published zip was downloaded and checked: the checksum matches, and the manifest reads version 0.1.0 with Chrome 120 as the minimum.
+  - HANDOFF records that the release exists and how to cut the next one.
+- Spec and docs: HANDOFF.
+- Verification: the workflow run and release assets were read back from GitHub; the checksum was verified locally. Docs checks run before commit.
+- Notes: the release was tested only with a local model; H-4 and H-15 (real Anthropic and OpenAI calls) remain open.
+
+---
+
 ### docs/description-ci-verified: record the description and CI checks
 
 - Branch: `docs/description-ci-verified`, base `main`
