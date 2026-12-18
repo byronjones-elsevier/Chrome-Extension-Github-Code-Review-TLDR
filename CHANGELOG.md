@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### feat/request-progress: show that a slow model is still working
+
+- Branch: `feat/request-progress`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T06:00:00Z
+- What it did:
+  - The orchestrator reports each provider request as it starts and ends, repair retries included, even when it fails.
+  - While requests are open, the explain bar shows the provider, open and sent request counts, seconds waited, the request timeout, and sections explained so far, refreshed every second. It returns to the section count when nothing is open. Each request sent is also written to the activity log.
+  - The request timeout now reaches the page (`limits.requestTimeoutMs` in the page settings).
+- Spec and docs: ENGINEERING.md REQ-UI-8; README Local models; HANDOFF.
+- Verification: unit tests for the wait text and the request events (start and end order with a repair retry and a failure); an end-to-end test against a fake provider that holds replies for 2.5 s. Typecheck, lint, format check, Markdown lint, and the full suite pass.
+- Notes: replies are not streamed, so this shows waiting, not how far the model has got. Not seen against a real slow local model.
+
+---
+
 ### feat/format-check-and-log: structured-output check and an activity log
 
 - Branch: `feat/format-check-and-log`, base `main`

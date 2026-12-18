@@ -234,6 +234,13 @@ settings. Precedence when several match is given in section 5.4.
   keyboard-focusable, scrollable region that follows new lines unless the reader
   has scrolled up, keeps at most 500 lines, and holds status text and mapped
   error messages only, never code, keys, or provider response bodies.
+- REQ-UI-8: While a request to the provider is open, the explain bar MUST show
+  that the model is still working: the provider label, how many requests are
+  open and sent, the seconds the longest has waited, the request timeout, and
+  the sections explained so far, refreshed every second. The bar returns to the
+  section count when no request is open. Each request sent is also logged
+  (REQ-UI-7). The extension does not stream replies, so this reports waiting,
+  not how far the model has got.
 
 ### 2.7 Configuration (REQ-CFG)
 

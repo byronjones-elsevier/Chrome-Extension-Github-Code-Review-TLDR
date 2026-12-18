@@ -56,6 +56,7 @@ export async function createExplainController(
     grant: (decision) => sendConsent(repo, dialogId, decision),
     endOnce: () => endConsent(repo, dialogId),
     confirmAboveTokens: settings.privacy.confirmAboveTokens,
+    requestTimeoutMs: settings.limits.requestTimeoutMs,
     plan: (sections, redacted) => planExplanations(sections, config, deps, redacted),
     run: (plan, signal, events) => runPlan(plan, config, deps, events, signal),
     close: client.close,

@@ -96,9 +96,17 @@ export interface ExplainPlan {
   estimate: { tokens: number; requests: number; sections: number };
 }
 
+/** A request to the provider started or got its answer; lets the dialog show that a slow model is still working. */
+export interface RequestEvent {
+  phase: "start" | "end";
+  /** Requests sent so far, repair retries included. */
+  sent: number;
+}
+
 export interface RunEvents {
   onState(key: string, state: SectionState): void;
   onProgress(done: number, total: number): void;
+  onRequest?(event: RequestEvent): void;
 }
 
 /** Redacted text of the lines of a diff, keyed by line object (see `redactHunks`). */
@@ -321,8 +329,16 @@ export async function runPlan(
   };
   events.onProgress(0, total);
 
-  const ask = (items: Item[], repair: boolean): Promise<ExplainReply> =>
-    deps.explain({ system, user: userPrompt(items, context, repair) }, signal);
+  let sent = 0;
+  const ask = async (items: Item[], repair: boolean): Promise<ExplainReply> => {
+    sent += 1;
+    events.onRequest?.({ phase: "start", sent });
+    try {
+      return await deps.explain({ system, user: userPrompt(items, context, repair) }, signal);
+    } finally {
+      events.onRequest?.({ phase: "end", sent });
+    }
+  };
 
   const runBatch = async (batch: Batch): Promise<void> => {
     let remaining = batch.items;
@@ -373,6 +389,8 @@ export interface ExplainController {
   /** "Provider name (model)", shown beside every explanation (REQ-AI-4). */
   label: string;
   confirmAboveTokens: number;
+  /** The per-request timeout, shown while a slow model has not answered. */
+  requestTimeoutMs: number;
   providerName: string;
   host: string;
   /** `owner/repo` of the pull request. */

@@ -11,7 +11,12 @@ export interface PageSettings {
   filters: Filters;
   contextLines: number;
   explain: { language: string; detail: "brief" | "standard" };
-  limits: { concurrency: number; maxInputTokensPerRequest: number; maxSectionsPerRun: number };
+  limits: {
+    concurrency: number;
+    maxInputTokensPerRequest: number;
+    maxSectionsPerRun: number;
+    requestTimeoutMs: number;
+  };
   privacy: {
     redactSecrets: boolean;
     includePrTitle: boolean;
@@ -36,6 +41,7 @@ export function pageSettings(settings: Settings): PageSettings {
       concurrency: settings.limits.concurrency,
       maxInputTokensPerRequest: settings.limits.maxInputTokensPerRequest,
       maxSectionsPerRun: settings.limits.maxSectionsPerRun,
+      requestTimeoutMs: settings.limits.requestTimeoutMs,
     },
     privacy: {
       redactSecrets: settings.privacy.redactSecrets,
@@ -51,7 +57,12 @@ export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   filters: { ...DEFAULT_FILTERS },
   contextLines: DEFAULT_CONTEXT_LINES,
   explain: { language: "English", detail: "standard" },
-  limits: { concurrency: 3, maxInputTokensPerRequest: 24_000, maxSectionsPerRun: 200 },
+  limits: {
+    concurrency: 3,
+    maxInputTokensPerRequest: 24_000,
+    maxSectionsPerRun: 200,
+    requestTimeoutMs: 90_000,
+  },
   privacy: {
     redactSecrets: true,
     includePrTitle: true,
