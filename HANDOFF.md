@@ -1,12 +1,12 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T11:00:00Z
+Outstanding work only. Last updated: 2026-12-18T12:00:00Z
 
 ## Status
 
 - In flight: none. The M6 branch completes its task.
 - Verified 2026-12-17T23:59:00Z: `make check`, `make test/package`, `make test/e2e`, `make build`, and `npm audit` pass locally.
-- `AUTO_CI` is `true` (repository variable), so CI runs on every push and pull request as well as on demand.
+- `AUTO_CI` is `true` (repository variable), so CI runs on every push and pull request as well as on demand. The first automatic run passed on GitHub.
 
 ## Resume here
 
@@ -30,7 +30,7 @@ None.
 ## Known issues, risks, and unverified areas
 
 - The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes. Local models were verified once (Gemma 4 E2B instruction-tuned); Ollama, LM Studio, and llama.cpp specifically are not each confirmed.
-- The pull request description and title are read with selectors (`src/content/description.ts`) tested only against a mock page. The dialog now shows what it found: open "Pull request context sent with each request" (or read the activity log) on a real PR with "Include the pull request description" on. If it says "Not found on this page", send the page's description markup (tag, class, `data-*` names) so the selector can be fixed. A miss sends nothing in its place.
+- The pull request description was confirmed on a real pull request: with "Include the pull request description" on, the dialog's context box shows it. The title selector (`data-component="PH_Title"`, with the tab-title fallback) has not been confirmed separately; if the dialog header ever shows "pull request N", send the header markup.
 - The owner confirmed the production build on a private repository (button, diff load) and the Conversation view placement (first in the page-header actions row, left of Preview). In GitHub's classic UI the button sits beside "Review changes"; on the Files changed view of the new experience it sits beside the Diff settings gear, which is covered by an automated test against a mock only and has not been confirmed on the real page.
 - The options page keeps no unsaved edits across actions that redraw it (testing a provider while the settings form has unsaved changes discards them).
 - The permission prompt for a provider origin (`chrome.permissions.request`) cannot be driven by Playwright; the e2e build pre-grants local origins, so the real prompt is untested by automation. Please check it once with a real provider.
