@@ -405,6 +405,11 @@ test("asks before sending and sends nothing until the owner agrees (REQ-SEC-1)",
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(bar).toContainText("Explanations were not sent.");
   expect(explainRequests()).toBe(0);
+
+  // The estimate shown with the prompt stays readable in the log after cancelling.
+  await page.locator(".log summary").click();
+  await expect(page.locator(".log-list")).toContainText("estimated input tokens");
+  await expect(page.locator(".log-list")).toContainText("Explanations were not sent.");
 });
 
 test("'Send once' covers one dialog session and 'Always for this repo' is remembered and revocable (section 7.2)", async () => {

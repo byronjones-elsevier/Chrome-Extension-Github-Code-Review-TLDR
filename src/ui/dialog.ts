@@ -428,6 +428,8 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
             }),
           ]),
         );
+        // The estimate is shown here, not through setBar, so keep it in the log too.
+        note(estimate);
         status.textContent = `${question} ${estimate}`;
         once.focus();
         signal.addEventListener("abort", () => finish(null), { once: true });
