@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### docs/description-ci-verified: record the description and CI checks
+
+- Branch: `docs/description-ci-verified`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, tester); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T12:00:00Z
+- What it did:
+  - The owner confirmed on a real pull request that the description appears in the dialog's context box when the setting is on, so the selector risk is closed; the title selector is noted as not confirmed separately.
+  - The first automatic CI run on GitHub passed with `make ci/all`.
+- Spec and docs: HANDOFF.
+- Verification: manual checks by the owner. Docs checks run before commit.
+- Notes: none.
+
+---
+
 ### feat/pr-context-visible: show the pull request context the dialog sends
 
 - Branch: `feat/pr-context-visible`, base `main`
