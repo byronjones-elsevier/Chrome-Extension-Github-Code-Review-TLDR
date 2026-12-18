@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### feat/conversation-anchor: place the button in the new Conversation header
+
+- Branch: `feat/conversation-anchor`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T08:00:00Z
+- What it did:
+  - A new anchor rule finds the new experience's page-header actions row (`data-component="PH_Actions"`) and puts the TL;DR button first in it, before the Preview menu. It comes after the Files changed gear rule, so that view is unchanged, and the fixed fallback still covers a miss.
+  - The mock GitHub gained a Conversation header built from the owner's markup, with an end-to-end test of the placement.
+  - This closes H-11.
+- Spec and docs: ENGINEERING.md REQ-PAGE-2; HANDOFF (H-11 removed, risk note updated).
+- Verification: end-to-end test that the button is the first child of the actions row, before the Preview menu, and not the fixed fallback. Typecheck, lint, format check, Markdown lint, unit and end-to-end suites pass.
+- Notes: the markup was supplied by the owner and trimmed for the mock; the real page has not been checked after this change.
+
+---
+
 ### feat/request-progress: show that a slow model is still working
 
 - Branch: `feat/request-progress`, base `main`
