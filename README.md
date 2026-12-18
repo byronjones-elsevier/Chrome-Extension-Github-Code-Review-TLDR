@@ -107,6 +107,7 @@ make test/e2e          # end-to-end tests
 make release/verify    # zip to artifacts/, checksum, verify
 make test/package      # install that zip on a fresh browser profile
 make sbom              # CycloneDX SBOM in artifacts/sbom/
+make clean             # remove build outputs; distclean also removes node_modules
 ```
 
 The equivalent npm scripts are listed in `ENGINEERING.md` section 10.1. To run
