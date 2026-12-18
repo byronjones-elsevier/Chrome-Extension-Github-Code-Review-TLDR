@@ -538,11 +538,16 @@ for example `https://api.openai.com/v1`).
 - Body: `model`, `max_tokens`, `temperature`, `messages` (system, user), and
   `response_format: {type: "json_schema", json_schema: {name, strict: true,
   schema}}`.
-- Fallback for servers that reject `json_schema` (HTTP 400 naming
-  `response_format`): retry once with `response_format: {type: "json_object"}`
-  and the schema stated in the prompt. Remember the choice per provider for the
-  session.
-- Result: `choices[0].message.content` parsed as JSON.
+- Fallback for servers that reject `json_schema` (HTTP 400 or 422 whose body
+  names `response_format`, `json_schema`, or `json_object`): retry with
+  `response_format: {type: "json_object"}` and the schema stated in the prompt;
+  if that is rejected too, retry with no `response_format` and the schema in the
+  prompt only. Remember the step per provider for the session. Local servers
+  differ in what they accept, so each step is tried only after the one before
+  it is refused.
+- Result: `choices[0].message.content` parsed as JSON. Local and reasoning
+  models often wrap the object, so a `<think>` block, a Markdown code fence, or
+  text around the object is tolerated: the first JSON object is taken.
 
 ## 4. Data
 
@@ -1089,7 +1094,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | Origin not granted | `no_permission` | "Permission needed for {host}. Open settings and re-save the provider." |
 | Endpoint changed after approval | `endpoint_changed` | "The address of {provider} changed after you approved sending. Close and reopen this dialog to review it." |
 | Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." (a repository decision), or "AI explanations are disabled in settings." (Privacy set to never send) |
-| 401 or 403 from provider | `auth` | "{providerName} rejected the API key." |
+| 401 or 403 from provider | `auth` | "{providerName} rejected the API key." For a local host (`localhost`, `127.0.0.1`, `[::1]`): "{providerName} ({host}) refused the request (status N). If a key is required, check it. For Ollama, restart it with OLLAMA_ORIGINS=chrome-extension://* so it accepts this extension." |
 | 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |
 | Timeout | `timeout` | "{providerName} did not respond in time." |
 | `fetch` TypeError | `network` | "Could not reach {host}. Check the URL, your network or proxy, and the certificate." |

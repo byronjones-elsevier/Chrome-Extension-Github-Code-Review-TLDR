@@ -26,17 +26,32 @@ export function adapterFor(provider: Provider): Adapter {
   return provider.kind === "anthropic" ? anthropicAdapter : openAiAdapter;
 }
 
-/** Servers that rejected `json_schema` once are asked for a JSON object for the rest of the session. */
-const jsonObjectProviders = new Set<string>();
+/**
+ * Servers that rejected `json_schema` are asked for a JSON object, and servers
+ * that rejected that too get no `response_format` at all (the schema stays in the
+ * prompt), for the rest of the session.
+ */
+const formatMemory = new Map<string, "json_object" | "prompt">();
 
 export function resetJsonObjectMemory(): void {
-  jsonObjectProviders.clear();
+  formatMemory.clear();
 }
 
 async function rejectsResponseFormat(response: Response): Promise<boolean> {
-  if (response.status !== 400) return false;
+  if (response.status !== 400 && response.status !== 422) return false;
   // A read that fails because of a timeout or cancel propagates to the caller's abort-aware catch.
-  return (await response.text()).includes("response_format");
+  const text = (await response.text()).toLowerCase();
+  return ["response_format", "json_schema", "json_object", "response format"].some((word) =>
+    text.includes(word),
+  );
+}
+
+function withFormat(
+  request: LlmRequest,
+  level: "json_schema" | "json_object" | "prompt",
+): LlmRequest {
+  if (level === "json_object") return { ...request, jsonObjectFallback: true };
+  return level === "prompt" ? { ...request, promptOnly: true } : request;
 }
 
 /**
@@ -78,19 +93,21 @@ export async function callProvider(
   };
 
   try {
-    let current: LlmRequest =
-      jsonObjectProviders.has(provider.id) && request.schema !== undefined
-        ? { ...request, jsonObjectFallback: true }
-        : request;
+    let level: "json_schema" | "json_object" | "prompt" =
+      request.schema === undefined
+        ? "json_schema"
+        : (formatMemory.get(provider.id) ?? "json_schema");
+    let current = withFormat(request, level);
     let response = await send(current);
-    if (
+    while (
       provider.kind === "openai-compatible" &&
       request.schema !== undefined &&
-      current.jsonObjectFallback !== true &&
+      level !== "prompt" &&
       (await rejectsResponseFormat(response.clone()))
     ) {
-      jsonObjectProviders.add(provider.id);
-      current = { ...request, jsonObjectFallback: true };
+      level = level === "json_schema" ? "json_object" : "prompt";
+      formatMemory.set(provider.id, level);
+      current = withFormat(request, level);
       response = await send(current);
     }
     if (!response.ok) {

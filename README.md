@@ -51,6 +51,31 @@ icon on the extension's card. To roll back, load the previous release's zip.
 Keys stay on your device and are never exported. Nothing is sent anywhere
 except to the provider you configure. There is no telemetry.
 
+## Local models
+
+No key is needed for a model that runs on your machine, so no code leaves it.
+Add a provider of type OpenAI-compatible with an empty key field:
+
+| Server | Base URL |
+| --- | --- |
+| Ollama | `http://localhost:11434/v1` |
+| LM Studio | `http://localhost:1234/v1` |
+| llama.cpp `llama-server` | `http://localhost:8080/v1` |
+
+Use the model name the server lists. Tips:
+
+- Ollama refuses requests from browser extensions unless it is started with
+  `OLLAMA_ORIGINS=chrome-extension://*`. A 403 from a local address points to this.
+- Set "Maximum input tokens per request" below the model's context window
+  (many local models default to 4,000 to 8,000 tokens) and raise the request
+  timeout (up to 300 seconds) for slow hardware.
+- The extension asks for strict JSON output, then plain JSON mode, then none,
+  stepping down when the server refuses; replies wrapped in a code fence or a
+  `<think>` block are accepted. Small models may still return unusable output
+  for some sections, which show "Explanation unavailable" with Retry failed.
+- Reasoning models spend output tokens thinking; raise "Max output tokens" for
+  the provider if explanations come back empty.
+
 ## Troubleshooting
 
 - No TL;DR button: reload the PR page; the extension only runs on
