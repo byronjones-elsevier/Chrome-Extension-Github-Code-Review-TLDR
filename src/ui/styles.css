@@ -462,3 +462,29 @@ tr.hiddenlabel td {
   border: 1px solid var(--border);
   font-size: 12px;
 }
+
+.overview {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+}
+
+.overview h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.overview-text {
+  margin: 0 0 4px;
+}
+
+.overview-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.explain-reason {
+  margin: 4px 0 0;
+  color: var(--muted);
+}

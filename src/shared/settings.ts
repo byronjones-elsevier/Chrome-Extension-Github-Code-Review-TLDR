@@ -130,6 +130,7 @@ const explainSchema = z.object({
   detail: z.enum(["brief", "standard"]).default("standard"),
   rankByPriority: z.boolean().default(false),
   errorDetails: z.boolean().default(false),
+  overview: z.boolean().default(true),
 });
 
 const limitsSchema = z.object({

@@ -1,10 +1,11 @@
 import type { ExplainReply } from "../ai/orchestrator";
+import type { SynthesisMode } from "../ai/schema";
 
 const PING_MS = 20_000;
 
 export interface LlmClient {
   explain(
-    request: { system: string; user: string; ranked?: boolean },
+    request: { system: string; user: string; ranked?: boolean; synthesis?: SynthesisMode },
     signal: AbortSignal,
   ): Promise<ExplainReply>;
   close(): void;
@@ -111,6 +112,7 @@ export function createLlmClient(
             user: request.user,
             schemaName: "report_explanations",
             ...(request.ranked === true ? { ranked: true } : {}),
+            ...(request.synthesis === undefined ? {} : { synthesis: request.synthesis }),
           });
         } catch {
           waiting.delete(requestId);

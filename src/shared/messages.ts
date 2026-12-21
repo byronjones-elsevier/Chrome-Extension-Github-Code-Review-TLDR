@@ -99,6 +99,8 @@ export const portMessageSchema = z.discriminatedUnion("type", [
     schemaName: z.literal("report_explanations"),
     /** Ask for a review priority on every explanation; picks the ranking schema. */
     ranked: z.boolean().optional(),
+    /** The second pass over the finished summaries; picks the overview or the overview-and-ratings schema. */
+    synthesis: z.enum(["overview", "ranked"]).optional(),
   }),
   z.object({ type: z.literal("cancel"), requestId: z.string().min(1).max(64) }),
   z.object({ type: z.literal("ping") }),

@@ -7,6 +7,23 @@ and are not recorded here.
 
 ---
 
+### feat/synthesis-pass: pull request overview and cross-file ranking
+
+- Branch: `feat/synthesis-pass`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T22:00:00Z
+- What it did:
+  - After the sections are explained, one more request, the second pass, sends only the finished summaries (path, category, first-pass priority, summary), never the code, and asks for a short overview of the pull request.
+  - With ranking on, the same request rates every section against the others and gives a one-sentence reason for each, so ratings are no longer approximate across files. The dialog shows "Why this priority: ..." under each section and re-sorts.
+  - The overview shows in an "Overview" region above the sections. The result is cached; a failure keeps the first-pass results and is logged.
+  - New setting "Write a pull request overview" (`explain.overview`, on by default). The estimate before sending mentions the extra request. When sending is not yet allowed, only a cached overview is shown.
+  - Works with the worker providers and with Chrome's built-in model.
+- Spec and docs: ENGINEERING.md REQ-AI-10, REQ-UI-11, section 4.3 and the settings sample; README usage steps; HANDOFF risk note.
+- Verification: unit tests for the schema, prompt, cache, failure and cache-only cases and the worker schema choice; e2e tests for the overview with ratings, reasons, re-sorting and cache reuse, and for the setting off. Typecheck, lint, unit and e2e tests pass.
+- Notes: only exercised with the fake provider so far. Review the quality of the overview and of the joint ratings with a real model.
+
+---
+
 ### feat/dialog-error-details: request and reply details in the dialog's activity log
 
 - Branch: `feat/dialog-error-details`, base `main`

@@ -106,6 +106,12 @@ export function buildSettingsForm(
     hint: "The AI also rates each section from 1 to 5 for how closely a person should review it, and the dialog lists the highest first. Each request rates its own sections, so ratings are approximate across files.",
   });
 
+  const overview = checkField("e-overview", {
+    label: "Write a pull request overview",
+    checked: current.explain.overview,
+    hint: "After the sections are explained, one more request sends only their summaries, not the code, and asks for a short overview of the pull request. With ranking on, it also rates all sections against each other and gives a reason for each rating, which corrects the per-request ratings.",
+  });
+
   const errorDetails = checkField("e-details", {
     label: "Show request and reply details for failed explanations",
     checked: current.explain.errorDetails,
@@ -159,7 +165,7 @@ export function buildSettingsForm(
       confirm.row,
       excludes.row,
     ]),
-    fieldset("Explanations", [language.row, detail.row, rank.row, errorDetails.row]),
+    fieldset("Explanations", [language.row, detail.row, rank.row, overview.row, errorDetails.row]),
     fieldset(
       "Limits",
       limitFields.map(({ field }) => field.row),
@@ -192,6 +198,7 @@ export function buildSettingsForm(
       language: language.control.value,
       detail: detail.control.value as Settings["explain"]["detail"],
       rankByPriority: rank.control.checked,
+      overview: overview.control.checked,
       errorDetails: errorDetails.control.checked,
     };
     const limitValues = Object.fromEntries(
