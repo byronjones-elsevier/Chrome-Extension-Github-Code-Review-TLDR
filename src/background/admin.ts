@@ -125,9 +125,19 @@ async function testConnection(deps: AdminDeps, providerId: string): Promise<Test
     provider,
     key,
     { system: TEST_SYSTEM, user: TEST_USER },
-    { timeoutMs, ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }) },
+    {
+      timeoutMs,
+      captureDetail: true,
+      ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
+    },
   );
-  if (!result.ok) return { ok: false, error: result.error };
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.error,
+      ...(result.detail === undefined ? {} : { detail: result.detail }),
+    };
+  }
   return {
     ok: true,
     durationMs: result.durationMs,
@@ -154,7 +164,11 @@ async function probeStructured(
       user: 'Reply with a JSON object {"status":"ok"}.',
       schema: PROBE_SCHEMA,
     },
-    { timeoutMs, ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }) },
+    {
+      timeoutMs,
+      captureDetail: true,
+      ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
+    },
   );
   if (!result.ok) {
     return {
@@ -163,6 +177,7 @@ async function probeStructured(
         result.error.code === "bad_output"
           ? "The server replied, but not with JSON the extension can read. Explanations will probably fail with this model."
           : result.error.message,
+      ...(result.detail === undefined ? {} : { detail: result.detail }),
     };
   }
   const value = result.value;

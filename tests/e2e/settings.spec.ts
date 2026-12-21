@@ -122,6 +122,14 @@ test("reports a rejected key with the mapped message (section 8)", async () => {
   await expect(item.locator(".result")).toContainText("Local Claude (127.0.0.1:");
   await expect(item.locator(".result")).toContainText("refused the request (status 401)");
   await expect(item.locator(".result")).toContainText("check it");
+  // The panel shows the call and the reply, with the key hidden (REQ-PROV-8).
+  const panel = item.locator("details.call-detail");
+  await expect(panel).not.toHaveAttribute("open", "");
+  await panel.getByText("Show request and response").click();
+  await expect(panel.locator("pre")).toContainText("POST http://127.0.0.1:");
+  await expect(panel.locator("pre")).toContainText("x-api-key: ***");
+  await expect(panel.locator("pre")).toContainText("HTTP 401");
+  expect(await panel.locator("pre").textContent()).not.toContain(KEY);
 });
 
 test("works with no key for a local gateway and custom headers (REQ-SEC-9)", async () => {

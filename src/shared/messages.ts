@@ -135,7 +135,9 @@ export type KeyStatusResponse = { ok: true; status: Record<string, boolean> };
 export type AckResponse = { ok: true } | { ok: false; error: { code: string; message: string } };
 /** What the structured-output check found: the format the server accepted, or why none worked. */
 export type StructuredCheck =
-  { ok: true; format: "json_schema" | "json_object" | "prompt" } | { ok: false; message: string };
+  | { ok: true; format: "json_schema" | "json_object" | "prompt" }
+  | { ok: false; message: string; detail?: string };
+/** `detail` is the call and reply as text with the key hidden; only Test connection fills it. */
 export type TestResponse =
   | { ok: true; durationMs: number; structured: StructuredCheck }
-  | { ok: false; error: { code: string; message: string } };
+  | { ok: false; error: { code: string; message: string }; detail?: string };

@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### feat/error-details: show the request and reply when Test connection fails
+
+- Branch: `feat/error-details`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T20:10:00Z
+- What it did:
+  - `gpt-6-luna` still failed Test connection with a 400 and the generic message, so the owner asked to see the full call and reply.
+  - A failed Test connection (and a failed structured-output check) now has a collapsed "Show request and response" panel with the method, URL, headers, body, status, and the first 4000 characters of the reply. With no reply it says so.
+  - The key is hidden in the headers and anywhere it appears in the text.
+  - The worker captures the text for Test connection only, so explanation errors that reach pages never carry it.
+- Spec and docs: ENGINEERING.md REQ-PROV-8.
+- Verification: unit tests for the text, key hiding, the network case, and that it is off by default; an e2e check on the rejected-key test. Typecheck, lint, unit and e2e tests pass.
+- Notes: the dialog's Activity log still shows the short messages only. Say if the same panel should appear there, behind a setting, since explanation requests carry code.
+
+---
+
 ### fix/openai-new-model-params: support newer OpenAI models
 
 - Branch: `fix/openai-new-model-params`, base `main`
