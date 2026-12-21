@@ -1280,8 +1280,9 @@ uploaded as a build artifact.
 
 The workflow `.github/workflows/codeql.yml` runs GitHub's CodeQL static analysis
 on the TypeScript source (`javascript-typescript`, no build, the
-`security-extended` queries). It follows the same `AUTO_CI` rule as CI: by hand
-always, and on push, pull request, and a weekly schedule when `AUTO_CI` is
+`security-extended` queries). It is off unless the repository variable `CODEQL`
+is `true`, so a repository without code scanning keeps green builds: it runs by
+hand always, and on push, pull request, and a weekly schedule when `CODEQL` is
 `true`. Its actions are pinned by commit SHA, and only its job holds
 `security-events: write`, to upload alerts to the repository's code scanning.
 Code scanning must be enabled for the upload to succeed; a private repository
