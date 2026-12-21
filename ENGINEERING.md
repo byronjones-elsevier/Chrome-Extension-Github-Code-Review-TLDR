@@ -1529,7 +1529,8 @@ building):
   worker cannot listen on a port, and `https://<extension-id>.chromiumapp.org/`
   (what `chrome.identity.launchWebAuthFlow` uses) is not mentioned either way.
 
-Choice: do not build now. Rationale: Anthropic offers nothing that replaces an
+Choice: do not build now, and account sign-in is not on the roadmap; reopen it
+only if a vendor offers a sign-in that an extension may use. Rationale: Anthropic offers nothing that replaces an
 API key; for OpenAI the documented redirect cannot be received by an extension
 without a local helper program (which this project rules out: no backend, no
 native component), and eligibility is unconfirmed. Consequences: keys remain the
