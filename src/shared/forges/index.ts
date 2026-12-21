@@ -1,10 +1,11 @@
 import { github } from "./github";
+import { gitlab } from "./gitlab";
 import type { Forge } from "./types";
 
 export type { Forge, ForgeId, PullRoute, RouteParts } from "./types";
 
 /** The sites the extension works on, one `Forge` each. */
-export const FORGES: readonly Forge[] = [github];
+export const FORGES: readonly Forge[] = [github, gitlab];
 
 export function forgeById(id: unknown): Forge | undefined {
   return FORGES.find((forge) => forge.id === id);

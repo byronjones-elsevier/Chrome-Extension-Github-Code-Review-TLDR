@@ -39,7 +39,7 @@ section. The focused diff opens in a modal dialog over the PR page.
 - Per-commit or commit-range views (`/pull/N/commits/<sha>`, `/files/<a>..<b>`).
 - AST-based semantic equivalence (see D-3).
 - Any backend service, telemetry, or analytics.
-- Firefox, Safari. GitLab and Bitbucket Cloud are planned (D-20); they are not built yet.
+- Firefox, Safari. Bitbucket Cloud is planned (D-20) but not built; GitLab is built.
 - Fixing the user's code or suggesting review verdicts.
 
 ### 1.4 Design principles
@@ -531,7 +531,7 @@ The manifest is the permission contract. A spec test (section 11.3) compares
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "scripting"],
   "host_permissions": ["https://github.com/*", "https://patch-diff.githubusercontent.com/*"],
   "optional_host_permissions": [
     "https://*/*",
@@ -1625,10 +1625,9 @@ Chrome gives extensions no operating-system keychain, so the profile directory
 holds a persistent key in readable form, and the field's help text says so. Never embed a project key in the extension.
 
 **D-20: GitLab and Bitbucket Cloud are added behind a forge abstraction
-(proposed 2026-12-22; supersedes the "GitHub only" part of D-14 and the
-GitLab and Bitbucket non-goal).** The owner asked for both. Status: design only;
-nothing is built, and the open questions below need the owner's answers before
-the first code milestone.
+(accepted 2026-12-22; supersedes the "GitHub only" part of D-14 and the
+GitLab and Bitbucket non-goal).** The owner asked for both. Status: F1 and F2
+(GitLab) are built; Bitbucket (F3) waits for the diff-access check.
 
 Scope of the first version of this feature: `gitlab.com` and `bitbucket.org`
 (cloud). Self-hosted GitLab, Bitbucket Server and Data Center, and GitHub
@@ -1695,16 +1694,25 @@ Milestones (one pull request each, after the owner answers the open questions):
   consent ids, with GitHub as the only forge and no change in behavior. The
   page anchors, the title and description readers, nested owner paths, and
   site-neutral diff error names move in F2, when a second site shapes them.
-- F2: GitLab (optional host permission, dynamic registration, route, diff,
-  anchors, fake site, tests).
+- F2 (built): GitLab (optional host permission, dynamic registration, route,
+  diff, anchors, fake site, tests).
 - F3: Bitbucket Cloud, after the diff-access spike.
 
-Open questions for the owner:
+Owner's answers (2026-12-22): `gitlab.com` only for now; the new hosts are
+optional permissions granted from settings; for Bitbucket, check first and then
+decide (the owner runs the check on a private workspace, and the result picks
+(a), (b), or (c)); GitLab first.
 
-1. Is `gitlab.com` and `bitbucket.org` enough for now, or is self-hosted GitLab
-   needed first (it is the likelier work setup)?
-2. Is the optional-permission design (a grant button in settings) acceptable,
-   or is a one-time re-approval on update preferred for simplicity?
-3. For Bitbucket, which of (a), (b), or (c) is acceptable if (a) fails? (c) means
-   storing a Bitbucket token.
-4. Which is needed first, GitLab or Bitbucket? F2 and F3 are independent.
+GitLab as built: a merge request page (`/<namespace>/<project>/-/merge_requests/<iid>`,
+with the namespace of one or more segments, and an optional `/diffs`) is
+recognized; the worker fetches `<page>.diff` with the user's session, and a
+redirect to `/users/sign_in` means "sign in". A file link is the SHA-1 of the
+path on the `/diffs` page, since a line of GitLab's diff is not addressable the
+same way. The consent id is `gitlab.com/<namespace>/<project>`. The worker
+keeps the content script registered for GitLab exactly while the permission is
+held (`chrome.scripting`, synced at install, start-up, and on a permission
+change), and settings has "Use on GitLab" and "Stop using on GitLab". The page
+anchor (`.detail-page-header-actions`), the title element, and the description
+element are the long-standing ones and are not yet confirmed on a real page; the
+button falls back to a fixed corner position, the title falls back to the tab
+title, and an unreadable description is simply not sent.

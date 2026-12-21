@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../core/hash";
 import type { Forge, PullRoute, RouteParts } from "./types";
 
 const PULL_PATH =
@@ -27,11 +28,17 @@ const pullBase = (parts: RouteParts): string => `${parts.owner}/${parts.repo}/pu
 
 export const github: Forge = {
   id: "github",
+  name: "GitHub",
   host: "github.com",
+  optional: false,
+  originPattern: "https://github.com/*",
+  contentMatch: "https://github.com/*/*/pull/*",
   parseRoute,
   isValidProject: (owner, repo) => NAME.test(owner) && NAME.test(repo),
   diffUrl: (parts) => `https://github.com/${pullBase(parts)}.diff`,
   filesUrl: (parts) => `https://github.com/${pullBase(parts)}/files`,
+  fileHash: (path) => sha256Hex(path),
+  lineAnchor: (hash, side, line) => `diff-${hash}${side === "new" ? "R" : "L"}${line}`,
   descriptionPath: (parts) => `/${pullBase(parts)}`,
   isLoginPath: (pathname) =>
     pathname === "/login" || pathname.startsWith("/login/") || pathname === "/session",

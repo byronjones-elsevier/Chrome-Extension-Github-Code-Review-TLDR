@@ -3,6 +3,7 @@ import { log } from "../shared/log";
 import { createCache, indexedDbStore } from "./cache";
 import { attachLlmPort } from "./explain";
 import { handleMessage } from "./handle-message";
+import { chromeSitesApi, syncSites } from "./sites";
 import { chromeAreas } from "../shared/storage";
 
 // Keys live in `storage.local`, which only extension pages and this worker may
@@ -23,6 +24,17 @@ function restrictStorage(): Promise<boolean> {
 chrome.runtime.onInstalled.addListener(() => void restrictStorage());
 chrome.runtime.onStartup.addListener(() => void restrictStorage());
 void restrictStorage();
+
+// The content script runs on GitLab only while the user has allowed that site; keep the
+// registration in step with the permission (ENGINEERING.md D-20).
+const sync = (): void => {
+  void syncSites(chromeSitesApi(), "content.js").catch(() => log("warn", "sites_sync_failed"));
+};
+chrome.runtime.onInstalled.addListener(sync);
+chrome.runtime.onStartup.addListener(sync);
+chrome.permissions.onAdded.addListener(sync);
+chrome.permissions.onRemoved.addListener(sync);
+sync();
 
 // Clicking the toolbar icon opens the settings page (manifest `action`).
 chrome.action.onClicked.addListener(() => {

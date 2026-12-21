@@ -57,6 +57,7 @@ export async function fetchDiff(
   fetchImpl: FetchLike = fetch,
   maxBytes: number = MAX_DIFF_BYTES,
 ): Promise<DiffResponse> {
+  const site = forgeById(request.forge)?.name ?? "GitHub";
   let response: Response;
   try {
     response = await fetchImpl(diffUrl(request), {
@@ -65,22 +66,22 @@ export async function fetchDiff(
       headers: { Accept: "text/plain" },
     });
   } catch {
-    return { ok: false, error: diffError("github_network") };
+    return { ok: false, error: diffError("github_network", undefined, site) };
   }
   if ([401, 403, 404].includes(response.status) || isLoginRedirect(response, request.forge)) {
-    return { ok: false, error: diffError("github_access") };
+    return { ok: false, error: diffError("github_access", undefined, site) };
   }
   if (!response.ok) {
-    return { ok: false, error: diffError("github_server", response.status) };
+    return { ok: false, error: diffError("github_server", response.status, site) };
   }
   if ((response.headers.get("content-type") ?? "").includes("text/html")) {
-    // A 200 HTML page instead of a diff is GitHub's sign-in page.
-    return { ok: false, error: diffError("github_access") };
+    // A 200 HTML page instead of a diff is the site's sign-in page.
+    return { ok: false, error: diffError("github_access", undefined, site) };
   }
   try {
     const { text, truncated } = await readCapped(response, maxBytes);
     return { ok: true, text, truncated };
   } catch {
-    return { ok: false, error: diffError("github_network") };
+    return { ok: false, error: diffError("github_network", undefined, site) };
   }
 }

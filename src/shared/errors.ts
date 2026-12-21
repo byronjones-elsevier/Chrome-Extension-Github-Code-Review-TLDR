@@ -7,20 +7,19 @@ export interface DiffError {
 }
 
 /** User-visible texts from ENGINEERING.md section 8. */
-export function diffError(code: DiffErrorCode, status?: number): DiffError {
+export function diffError(code: DiffErrorCode, status?: number, site = "GitHub"): DiffError {
   switch (code) {
     case "github_access":
       return {
         code,
-        message:
-          "Could not load this pull request's diff. Sign in to GitHub and check you have access, then try again.",
+        message: `Could not load this pull request's diff. Sign in to ${site} and check you have access, then try again.`,
       };
     case "github_network":
-      return { code, message: "Could not reach GitHub. Check your connection and try again." };
+      return { code, message: `Could not reach ${site}. Check your connection and try again.` };
     case "github_server":
       return {
         code,
-        message: `GitHub returned an error (status ${status ?? "unknown"}). Try again later.`,
+        message: `${site} returned an error (status ${status ?? "unknown"}). Try again later.`,
       };
     case "extension_reloaded":
       return {

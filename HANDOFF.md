@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-21T18:00:00Z
+Outstanding work only. Last updated: 2026-12-22T02:00:00Z
 
 ## Status
 
@@ -22,10 +22,11 @@ None.
 | --- | --- | --- | --- | --- | --- |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
 | H-15 | Confirm explanations against Anthropic (`tool_choice`). OpenAI is confirmed: Test connection and explanations work with `gpt-6-luna` and Test connection with `gpt-4o-mini` (2026-12-21) | OpenAI is done; no real Anthropic call has been made yet | One real Anthropic run; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
+| H-20 | Confirm GitLab on a real merge request: the "Use on GitLab" prompt, the button placement, the title, the description, the `.diff` fetch with a signed-in session, and a file link | Only a fake GitLab site was exercised; the page selectors are the long-standing ones, not confirmed (D-20) | On `gitlab.com/ByronScottJones/test-for-pr/-/merge_requests/1`: the button shows (in the header actions row or at the fixed corner), the dialog lists sections, the title reads right, and the result is recorded in D-20 or the selectors are fixed with the real markup | Byron Jones | none |
 
 ## Decisions needed
 
-GitLab and Bitbucket Cloud support is designed in ENGINEERING.md D-20, and nothing is built. The first code milestone waits for the owner's answers to the four questions at the end of D-20: hosts (cloud only, or self-hosted first), optional permission versus re-approval on update, the Bitbucket fallback if the session cannot read a private diff, and which forge comes first.
+Bitbucket Cloud (D-20, F3) waits for a check on a private Bitbucket workspace: can a logged-in session read a pull request's diff, either from the web app's own address or from `api.bitbucket.org`? The result picks between that, public repositories only, and a stored access token.
 
 ## Known issues, risks, and unverified areas
 

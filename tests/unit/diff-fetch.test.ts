@@ -103,7 +103,7 @@ describe("handleMessage", () => {
     ["lookalike host", good, { id: "ext", url: "https://github.com.evil.example/x" }],
     ["bad owner", { ...good, owner: "a/b" }, sender],
     ["bad number", { ...good, number: -1 }, sender],
-    ["unknown forge", { ...good, forge: "gitlab" }, sender],
+    ["unknown forge", { ...good, forge: "bitbucket" }, sender],
     ["missing forge", { type: "diff", owner: "octo", repo: "repo", number: 7 }, sender],
     ["wrong type", { ...good, type: "llm" }, sender],
     ["not an object", "diff", sender],

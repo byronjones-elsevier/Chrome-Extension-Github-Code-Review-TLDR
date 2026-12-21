@@ -23,6 +23,14 @@ async function signIn(): Promise<void> {
       secure: true,
       sameSite: "Lax",
     },
+    {
+      name: "_gitlab_session",
+      value: "1",
+      domain: "gitlab.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
   ]);
 }
 
@@ -35,7 +43,7 @@ test.beforeAll(async () => {
       args: [
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
-        `--host-resolver-rules=MAP github.com 127.0.0.1:${fake.port}, MAP patch-diff.githubusercontent.com 127.0.0.1:${fake.port}`,
+        `--host-resolver-rules=MAP github.com 127.0.0.1:${fake.port}, MAP gitlab.com 127.0.0.1:${fake.port}, MAP patch-diff.githubusercontent.com 127.0.0.1:${fake.port}`,
         "--ignore-certificate-errors",
         // A system or corporate proxy would bypass the host mapping above.
         "--no-proxy-server",
@@ -293,4 +301,38 @@ test("keeps the dialog header and close button fixed while the content scrolls (
   expect(after).not.toBeNull();
   expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(1);
   await expect(page.getByRole("button", { name: "Close" })).toBeInViewport();
+});
+
+test("works on a GitLab merge request, including nested groups (D-20)", async () => {
+  const page = await context.newPage();
+  await page.goto("https://gitlab.com/octo/repo/-/merge_requests/8/diffs");
+  // The dynamic registration for an allowed optional site runs at startup; give it a moment.
+  const button = page.getByRole("button", { name: /TL;DR/ });
+  await expect(button).toBeVisible({ timeout: 15_000 });
+  // The button sits first in GitLab's header actions row.
+  await expect(page.locator(".detail-page-header-actions #gfd-host")).toHaveCount(1);
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: "GitHub Focused Diff" });
+  await expect(dialog.locator(".subtitle")).toContainText("octo/repo #8: Fix pricing");
+  await expect(dialog.locator("details.section")).toHaveCount(3);
+  // A GitLab file link uses the SHA-1 of the path, on GitLab's own address.
+  await expect(dialog.locator("a.ghlink").first()).toHaveAttribute(
+    "href",
+    /^https:\/\/gitlab\.com\/octo\/repo\/-\/merge_requests\/8\/diffs#[0-9a-f]{40}$/,
+  );
+
+  const nested = await context.newPage();
+  await nested.goto("https://gitlab.com/group/sub/project/-/merge_requests/3");
+  await nested.getByRole("button", { name: /TL;DR/ }).click();
+  const second = nested.getByRole("dialog", { name: "GitHub Focused Diff" });
+  await expect(second.locator(".subtitle")).toContainText("group/sub/project #3");
+  await expect(second.locator("details.section")).toHaveCount(3);
+});
+
+test("tells a signed-out GitLab visitor how to fix it (D-20)", async () => {
+  await context.clearCookies();
+  const page = await context.newPage();
+  await open(page, "https://gitlab.com/octo/repo/-/merge_requests/8/diffs");
+  const dialog = page.getByRole("dialog", { name: "GitHub Focused Diff" });
+  await expect(dialog).toContainText("Sign in to GitLab and check you have access");
 });
