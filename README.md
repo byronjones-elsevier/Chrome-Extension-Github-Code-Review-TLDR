@@ -76,8 +76,9 @@ or 16 GB of RAM) and shows progress. Code never leaves the device, so there is n
 permission, key, or consent prompt. Explanations are in English and run one
 request at a time, so large pull requests are slow. If Chrome has not
 downloaded the model, explaining stops with a message to run Test connection.
-This option has only been tried against a test stub so far, so report anything
-odd (see `HANDOFF.md`).
+It has been verified in Chrome end to end: the model downloads from Test
+connection and a pull request is explained. A small model can give plainer
+explanations than a hosted one.
 
 ### Local servers
 

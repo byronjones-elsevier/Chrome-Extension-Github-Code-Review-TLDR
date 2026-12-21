@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### docs/builtin-model-verified: record that the built-in model works
+
+- Branch: `docs/builtin-model-verified`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T15:10:00Z
+- What it did:
+  - The owner ran the Chrome built-in model in Chrome: Test connection downloaded it and a pull request was explained. The content-script route works, so the offscreen fallback is dropped from HANDOFF.
+- Spec and docs: ENGINEERING.md REQ-PROV-7; README; HANDOFF.
+- Verification: markdownlint and Prettier pass.
+- Notes: output quality on large pull requests is still to be judged.
+
+---
+
 ### ci/codeql-opt-in: run CodeQL only when asked for
 
 - Branch: `ci/codeql-opt-in`, base `main`
