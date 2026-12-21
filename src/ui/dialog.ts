@@ -259,13 +259,24 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
     ]);
     contextBox.hidden = true;
     /** Keeps every status line, not only the latest, so a run can be read back. */
-    const note = (text: string): void => {
-      if (!activity.add(text)) return;
+    const note = (text: string, detail?: string): void => {
+      if (!activity.add(text, new Date(), detail)) return;
       const entry = activity.entries()[activity.size - 1];
       if (entry === undefined) return;
       const atEnd = logList.scrollTop + logList.clientHeight >= logList.scrollHeight - 4;
       logItems.append(
-        h("li", {}, [h("time", { class: "log-time", text: entry.time }), ` ${entry.text}`]),
+        h("li", {}, [
+          h("time", { class: "log-time", text: entry.time }),
+          ` ${entry.text}`,
+          ...(entry.detail === undefined
+            ? []
+            : [
+                h("details", { class: "call-detail" }, [
+                  h("summary", { text: "Show request and response" }),
+                  h("pre", { text: entry.detail }),
+                ]),
+              ]),
+        ]),
       );
       while (logItems.children.length > MAX_LOG_ENTRIES) logItems.firstElementChild?.remove();
       logSummary.textContent = `Activity log (${activity.size})`;
@@ -661,6 +672,7 @@ export function createDialog(root: ShadowRoot, options: DialogOptions): Dialog {
                 }
               }
             },
+            onFailureDetail: (message, detail) => note(`Request failed: ${message}`, detail),
             onState: (key, state) => {
               if (state.kind === "failed") note(`A section failed: ${state.message}`);
               paintKey(key, state, label);

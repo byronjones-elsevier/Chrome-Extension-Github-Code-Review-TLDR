@@ -807,3 +807,27 @@ test("explains in the browser language by default and in the chosen language oth
   await expect(second.locator(".explainbar")).toContainText("Explanations finished.");
   expect(provider.requests.at(-1)?.body).toMatch(/Write every summary in French/);
 });
+
+test("adds the call and reply of a failed request to the activity log when asked (REQ-PROV-8)", async () => {
+  await signIn();
+  const options = await allowSending();
+  provider.acceptKey = "the-right-key";
+
+  const quiet = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(quiet.locator(".explainbar")).toContainText("could not be explained");
+  await quiet.locator("details.log > summary").click();
+  await expect(quiet.locator(".log-items")).toContainText("A section failed");
+  await expect(quiet.locator(".log-items details.call-detail")).toHaveCount(0);
+
+  await options.getByLabel("Show request and reply details for failed explanations").check();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+  const shown = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(shown.locator(".explainbar")).toContainText("could not be explained");
+  await shown.locator("details.log > summary").click();
+  const panel = shown.locator(".log-items details.call-detail").first();
+  await panel.getByText("Show request and response").click();
+  await expect(panel.locator("pre")).toContainText("x-api-key: ***");
+  await expect(panel.locator("pre")).toContainText("HTTP 401");
+  expect(await panel.locator("pre").textContent()).not.toContain(KEY);
+});

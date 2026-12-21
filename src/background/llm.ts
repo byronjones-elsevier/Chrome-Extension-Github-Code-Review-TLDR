@@ -27,6 +27,8 @@ export interface CallOptions {
 }
 
 const DETAIL_BODY_LIMIT = 4000;
+/** A request that carries code can be long; the start shows its shape. */
+const DETAIL_REQUEST_LIMIT = 8000;
 
 /**
  * The call and the reply for a person debugging a provider. The key is replaced
@@ -45,7 +47,11 @@ function describeCall(
       /^(authorization|x-api-key|api-key)$/i.test(name) ? `${name}: ***` : `${name}: ${value}`,
     )
     .join("\n");
-  return hide(`POST ${built.url}\n${headers}\n\n${built.body}\n\n--- reply ---\n${reply}`);
+  const body =
+    built.body.length > DETAIL_REQUEST_LIMIT
+      ? `${built.body.slice(0, DETAIL_REQUEST_LIMIT)}\n[${built.body.length - DETAIL_REQUEST_LIMIT} more characters not shown]`
+      : built.body;
+  return hide(`POST ${built.url}\n${headers}\n\n${body}\n\n--- reply ---\n${reply}`);
 }
 
 /** Parses a `Retry-After` header (seconds or an HTTP date) to milliseconds, capped at 30 s. */

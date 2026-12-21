@@ -2,6 +2,8 @@ export interface LogEntry {
   /** Local time of day, `HH:MM:SS`. */
   time: string;
   text: string;
+  /** The call and reply behind an error, shown in a collapsed panel. */
+  detail?: string;
 }
 
 /** The most entries kept; the oldest are dropped first. */
@@ -21,10 +23,12 @@ export class ActivityLog {
   private items: LogEntry[] = [];
 
   /** Adds a line. Empty text and an exact repeat of the previous line are ignored. */
-  add(text: string, now: Date = new Date()): boolean {
+  add(text: string, now: Date = new Date(), detail?: string): boolean {
     const line = text.trim();
-    if (line === "" || this.items[this.items.length - 1]?.text === line) return false;
-    this.items.push({ time: clock(now), text: line });
+    if (line === "") return false;
+    // A line with details is never a repeat: each failed request has its own call.
+    if (detail === undefined && this.items[this.items.length - 1]?.text === line) return false;
+    this.items.push({ time: clock(now), text: line, ...(detail === undefined ? {} : { detail }) });
     if (this.items.length > MAX_LOG_ENTRIES) this.items.shift();
     return true;
   }

@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### feat/dialog-error-details: request and reply details in the dialog's activity log
+
+- Branch: `feat/dialog-error-details`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T21:00:00Z
+- What it did:
+  - New setting "Show request and reply details for failed explanations" (`explain.errorDetails`, off by default). When on, the worker keeps the call and reply of a failed explanation request, and the dialog adds a line "Request failed: ..." with a collapsed "Show request and response" panel to the activity log.
+  - The key is hidden. A request body over 8000 characters is cut with a note, since explanation requests carry code.
+  - With the setting off, nothing changes: explanation errors still carry no call or reply to the page.
+  - Activity log lines that carry details are never dropped as repeats.
+- Spec and docs: ENGINEERING.md REQ-PROV-8 and the settings sample; the README usage steps.
+- Verification: unit tests for the worker with the setting on and off, the orchestrator event, the log entry, and the body cut; an e2e test that checks no panel with the setting off and the panel with the key hidden with it on. Typecheck, lint, 379 unit tests and 48 e2e tests pass.
+- Notes: the panel shows the first failed request's call per failure; a repair retry that fails shows only its final failure.
+
+---
+
 ### docs/openai-confirmed: record the real OpenAI results
 
 - Branch: `docs/openai-confirmed`, base `main`
