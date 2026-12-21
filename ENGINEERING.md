@@ -443,6 +443,7 @@ interface Settings {
     requestTimeoutMs: number;                // default 90000, 5000..300000
     maxInputTokensPerRequest: number;        // default 24000, 2000..200000
     maxSectionsPerRun: number;               // default 200, 1..1000
+    builtinSectionsPerRequest: number;       // default 2, 1..20
   };
 }
 
@@ -506,6 +507,7 @@ options page uses these rules; free-form input is never accepted without them
 | Diff size | 5 MB | Reading stops at the limit. The file cut off is listed as skipped, later files are unknown, and the notice reads "Diff too large; showing the first N files." |
 | Files analyzed | 300 | Later files are listed as skipped with the reason "Beyond the 300 file limit", and the notice reads "N files were skipped (see the list below)." |
 | Sections per run (`maxSectionsPerRun`) | 200 | Remaining sections get "Not explained (run limit)" and a "Explain more" button |
+| Sections per request, Chrome built-in model (`builtinSectionsPerRequest`) | 2 | A request for the built-in model asks about at most this many sections, so a small model answers fewer at a time; other providers are limited only by their output budget |
 | Input tokens per request | 24,000 (estimate = chars / 4) | Batch split; one oversized section is split by hunk, then truncated with a marker |
 | Concurrency | 3 | Queue |
 | Request timeout | 90 s | Abort, mapped error |

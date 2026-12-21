@@ -138,6 +138,7 @@ const limitsSchema = z.object({
   requestTimeoutMs: z.number().int().min(5000).max(300_000).default(90_000),
   maxInputTokensPerRequest: z.number().int().min(2000).max(200_000).default(24_000),
   maxSectionsPerRun: z.number().int().min(1).max(1000).default(200),
+  builtinSectionsPerRequest: z.number().int().min(1).max(20).default(2),
 });
 
 const SECTION_SCHEMAS = {

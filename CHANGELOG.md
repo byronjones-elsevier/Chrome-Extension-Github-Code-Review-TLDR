@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### feat/builtin-section-cap: fewer sections per request for the built-in model
+
+- Branch: `feat/builtin-section-cap`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T23:40:00Z
+- What it did:
+  - New limit "Sections per request (built-in AI)" (`limits.builtinSectionsPerRequest`, default 2, 1 to 20). A request for the built-in model asks about at most that many sections, so a small on-device model answers fewer at a time. Other providers are unchanged.
+  - Before this, the built-in model's 1024-token output budget allowed four sections per request.
+- Spec and docs: ENGINEERING.md section 3.3 and the settings sample; README built-in model section.
+- Verification: a unit test of the batching with and without the cap, and the settings default test. Typecheck, lint, unit and e2e tests pass.
+- Notes: the default of 2 is a guess; try 1 to 4 on a large pull request and keep the value that gives the best summaries.
+
+---
+
 ### feat/export-markdown: copy the explanations as Markdown
 
 - Branch: `feat/export-markdown`, base `main`

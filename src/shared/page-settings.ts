@@ -20,6 +20,7 @@ export interface PageSettings {
     concurrency: number;
     maxInputTokensPerRequest: number;
     maxSectionsPerRun: number;
+    builtinSectionsPerRequest: number;
     requestTimeoutMs: number;
   };
   privacy: {
@@ -51,6 +52,7 @@ export function pageSettings(settings: Settings): PageSettings {
       concurrency: settings.limits.concurrency,
       maxInputTokensPerRequest: settings.limits.maxInputTokensPerRequest,
       maxSectionsPerRun: settings.limits.maxSectionsPerRun,
+      builtinSectionsPerRequest: settings.limits.builtinSectionsPerRequest,
       requestTimeoutMs: settings.limits.requestTimeoutMs,
     },
     privacy: {
@@ -71,6 +73,7 @@ export const DEFAULT_PAGE_SETTINGS: PageSettings = {
     concurrency: 3,
     maxInputTokensPerRequest: 24_000,
     maxSectionsPerRun: 200,
+    builtinSectionsPerRequest: 2,
     requestTimeoutMs: 90_000,
   },
   privacy: {

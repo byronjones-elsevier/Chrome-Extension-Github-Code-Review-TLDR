@@ -135,6 +135,13 @@ export function buildSettingsForm(
       current.limits.maxInputTokensPerRequest,
     ],
     ["maxSectionsPerRun", "Sections per run", "1", "1000", current.limits.maxSectionsPerRun],
+    [
+      "builtinSectionsPerRequest",
+      "Sections per request (built-in AI)",
+      "1",
+      "20",
+      current.limits.builtinSectionsPerRequest,
+    ],
   ] as const;
   const limitFields = limits.map(([key, label, min, max, value]) => ({
     key,

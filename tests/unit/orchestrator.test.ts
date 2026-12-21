@@ -149,6 +149,16 @@ describe("planExplanations", () => {
     expect(plan.batches[0]!.tokens).toBeLessThanOrEqual(1000 + 5);
   });
 
+  it("caps the sections in one request when the model does best with few", async () => {
+    const many = ["1", "2", "3", "4", "5"].map((key) => section("a.ts", key, key));
+    const deps = { explain: goodModel(), cache: memoryCache() };
+    const open = await planExplanations(many, config, deps);
+    expect(open.batches.map((batch) => batch.items.length)).toEqual([5]);
+    const capped = await planExplanations(many, { ...config, maxSectionsPerRequest: 2 }, deps);
+    expect(capped.batches.map((batch) => batch.items.length)).toEqual([2, 2, 1]);
+    expect(capped.estimate.requests).toBe(3);
+  });
+
   it("applies the run limit and marks the rest", async () => {
     const plan = await planExplanations(
       [section("a.ts", "1", "x"), section("a.ts", "2", "y"), section("a.ts", "3", "z")],
