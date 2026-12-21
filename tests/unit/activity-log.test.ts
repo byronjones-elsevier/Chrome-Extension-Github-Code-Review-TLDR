@@ -24,6 +24,13 @@ describe("ActivityLog", () => {
     expect(log.size).toBe(3);
   });
 
+  it("keeps details with a line and never treats such a line as a repeat", () => {
+    const log = new ActivityLog();
+    expect(log.add("failed", at, "call 1")).toBe(true);
+    expect(log.add("failed", at, "call 2")).toBe(true);
+    expect(log.entries().map((entry) => entry.detail)).toEqual(["call 1", "call 2"]);
+  });
+
   it("drops the oldest lines past the limit", () => {
     const log = new ActivityLog();
     for (let i = 0; i < MAX_LOG_ENTRIES + 3; i += 1) log.add(`line ${i}`, at);

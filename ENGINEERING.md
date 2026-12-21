@@ -235,9 +235,12 @@ settings. Precedence when several match is given in section 5.4.
   headers, and body sent, then the status and the first 4000 characters of the
   reply (or "No reply was received."). The key MUST be hidden: authorization
   and key headers are replaced by `***`, and the key is replaced wherever it
-  appears in the text. Only the options page receives this text. The worker
-  captures it for Test connection alone, so explanation errors, which reach web
-  pages, never carry it.
+  appears in the text. A request body longer than 8000 characters is cut with a
+  note. The worker captures this text for Test connection always, and for
+  explanation requests only when `explain.errorDetails` is on (off by default,
+  because those requests carry code). Then a failed request adds one line to
+  the dialog's activity log with the same collapsed panel. With the setting
+  off, no explanation error carries the text to the page.
 
 ### 2.6 Dialog UI (REQ-UI)
 
@@ -405,6 +408,7 @@ interface Settings {
     language: string;                        // default "auto" (browser language), or a language name, 1..40 chars
     detail: "brief" | "standard";            // default "standard"
     rankByPriority: boolean;                 // default false
+    errorDetails: boolean;                   // default false; failed explanations keep the call and reply in the activity log (REQ-PROV-8)
   };
   limits: {
     concurrency: number;                     // default 3, range 1..8

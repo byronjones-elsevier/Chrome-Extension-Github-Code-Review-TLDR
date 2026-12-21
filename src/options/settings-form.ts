@@ -106,6 +106,12 @@ export function buildSettingsForm(
     hint: "The AI also rates each section from 1 to 5 for how closely a person should review it, and the dialog lists the highest first. Each request rates its own sections, so ratings are approximate across files.",
   });
 
+  const errorDetails = checkField("e-details", {
+    label: "Show request and reply details for failed explanations",
+    checked: current.explain.errorDetails,
+    hint: "A failed request adds a collapsed panel to the activity log with the call and the reply, so you can see why a provider refused it. The call includes the code that was sent, as shown in the dialog. The key is hidden. Off by default.",
+  });
+
   const limits = [
     ["concurrency", "Parallel requests", "1", "8", current.limits.concurrency],
     [
@@ -153,7 +159,7 @@ export function buildSettingsForm(
       confirm.row,
       excludes.row,
     ]),
-    fieldset("Explanations", [language.row, detail.row, rank.row]),
+    fieldset("Explanations", [language.row, detail.row, rank.row, errorDetails.row]),
     fieldset(
       "Limits",
       limitFields.map(({ field }) => field.row),
@@ -186,6 +192,7 @@ export function buildSettingsForm(
       language: language.control.value,
       detail: detail.control.value as Settings["explain"]["detail"],
       rankByPriority: rank.control.checked,
+      errorDetails: errorDetails.control.checked,
     };
     const limitValues = Object.fromEntries(
       limitFields.map(({ key, field }) => [key, Number(field.control.value)]),

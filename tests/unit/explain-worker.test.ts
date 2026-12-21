@@ -33,12 +33,13 @@ const provider: Provider = {
   keyPersistence: "persistent",
 };
 
-async function setup(consent: "ask" | "allow" | "deny"): Promise<Areas> {
+async function setup(consent: "ask" | "allow" | "deny", errorDetails = false): Promise<Areas> {
   const areas: Areas = { local: fakeArea(), session: fakeArea() };
   const settings = defaultSettings();
   settings.providers = [provider];
   settings.activeProviderId = "p1";
   settings.privacy.consentMode = consent;
+  settings.explain.errorDetails = errorDetails;
   await saveSettings(areas, settings);
   await storeKey(areas, "p1", "persistent", "sk-secret");
   return areas;
@@ -133,6 +134,25 @@ describe("runExplain: the worker enforces consent (REQ-SEC-1)", () => {
     expect(result).toEqual({ ok: true, result: { explanations: [{ sectionId: "a" }] } });
     const body = JSON.parse((fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string);
     expect(body.tool_choice).toEqual({ type: "tool", name: "report_explanations" });
+  });
+
+  it("returns the call and reply of a failure only when the owner turned details on", async () => {
+    const failing = (): Promise<Response> =>
+      Promise.resolve(new Response('{"error":"nope"}', { status: 400 }));
+    const ask = async (errorDetails: boolean) =>
+      runExplain(message, new AbortController().signal, {
+        extensionId: "abc",
+        areas: await setup("allow", errorDetails),
+        hasPermission: () => Promise.resolve(true),
+        fetchImpl: vi.fn(failing),
+      });
+    const on = await ask(true);
+    expect(on).toMatchObject({ ok: false, error: { code: "bad_request" } });
+    const detail = on.ok ? "" : (on.detail ?? "");
+    expect(detail).toContain("HTTP 400");
+    expect(detail).toContain("x-api-key: ***");
+    expect(detail).not.toContain("sk-secret");
+    expect(await ask(false)).not.toHaveProperty("detail");
   });
 
   it("sends the ranking schema, with a required priority, only when the page asks for ranking", async () => {

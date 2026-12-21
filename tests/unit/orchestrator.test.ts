@@ -249,6 +249,34 @@ describe("request events", () => {
   });
 });
 
+describe("failure details", () => {
+  it("passes the call and reply of a failed request to the dialog", async () => {
+    const seen: string[] = [];
+    const d: ExplainDeps = {
+      cache: memoryCache(),
+      explain: () =>
+        Promise.resolve({
+          ok: false,
+          error: { code: "bad_request", message: "rejected" },
+          detail: "HTTP 400 body",
+        }),
+    };
+    const plan = await planExplanations([section("a.ts", "1", "x")], config, d);
+    await runPlan(
+      plan,
+      config,
+      d,
+      {
+        onState: () => {},
+        onProgress: () => {},
+        onFailureDetail: (message, detail) => seen.push(`${message}|${detail}`),
+      },
+      new AbortController().signal,
+    );
+    expect(seen).toEqual(["rejected|HTTP 400 body"]);
+  });
+});
+
 describe("runPlan (REQ-AI-5 to REQ-AI-7)", () => {
   it("fills in explanations, caches them, and makes no request on a second run", async () => {
     const cache = memoryCache();

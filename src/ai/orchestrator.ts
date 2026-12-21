@@ -51,7 +51,8 @@ export interface ExplainCache {
 }
 
 export type ExplainReply =
-  { ok: true; result: unknown } | { ok: false; error: { code: string; message: string } };
+  | { ok: true; result: unknown }
+  | { ok: false; error: { code: string; message: string }; detail?: string };
 
 export interface ExplainDeps {
   /** Sends one request through the service worker. Never throws; a failure is a reply. */
@@ -118,6 +119,8 @@ export interface RunEvents {
   onState(key: string, state: SectionState): void;
   onProgress(done: number, total: number): void;
   onRequest?(event: RequestEvent): void;
+  /** A request failed and the worker kept its call and reply (the owner turned that on). */
+  onFailureDetail?(message: string, detail: string): void;
 }
 
 /** Redacted text of the lines of a diff, keyed by line object (see `redactHunks`). */
@@ -411,6 +414,7 @@ export async function runPlan(
       if (!reply.ok) {
         // Malformed output is worth one repair request; every other failure is final.
         if (reply.error.code === "bad_output" && !repair) continue;
+        if (reply.detail !== undefined) events.onFailureDetail?.(reply.error.message, reply.detail);
         if (PROVIDER_WIDE.has(reply.error.code)) halted = reply.error.message;
         fail(remaining, reply.error.message);
         return;

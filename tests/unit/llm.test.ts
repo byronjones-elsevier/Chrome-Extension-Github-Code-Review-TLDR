@@ -368,6 +368,19 @@ describe("callProvider (section 8 error mapping)", () => {
     expect(without).not.toHaveProperty("detail");
   });
 
+  it("cuts a long request body, as a request that carries code would be", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(reply(400, { error: { message: "x" } }));
+    const result = await callProvider(
+      openai,
+      "k-12345678",
+      { system: "", user: "y".repeat(20_000) },
+      { timeoutMs: 1000, fetchImpl, captureDetail: true },
+    );
+    const detail = result.ok ? "" : (result.detail ?? "");
+    expect(detail.length).toBeLessThan(13_000);
+    expect(detail).toContain("more characters not shown");
+  });
+
   it("keeps the request when no reply arrives", async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     const result = await callProvider(

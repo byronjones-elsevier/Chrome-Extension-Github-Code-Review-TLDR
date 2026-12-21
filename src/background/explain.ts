@@ -17,7 +17,8 @@ export interface ExplainWorkerDeps {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
-export type ExplainResult = { ok: true; result: unknown } | { ok: false; error: LlmError };
+export type ExplainResult =
+  { ok: true; result: unknown } | { ok: false; error: LlmError; detail?: string };
 
 type ExplainMessage = Extract<PortMessage, { type: "explain" }>;
 
@@ -76,12 +77,18 @@ export async function runExplain(
         {
           timeoutMs: settings.limits.requestTimeoutMs,
           signal,
+          captureDetail: settings.explain.errorDetails,
           ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
         },
       ),
     { signal, ...(deps.sleep === undefined ? {} : { sleep: deps.sleep }) },
   );
-  return result.ok ? { ok: true, result: result.value } : { ok: false, error: result.error };
+  if (result.ok) return { ok: true, result: result.value };
+  return {
+    ok: false,
+    error: result.error,
+    ...(result.detail === undefined ? {} : { detail: result.detail }),
+  };
 }
 
 export interface PortLike {
