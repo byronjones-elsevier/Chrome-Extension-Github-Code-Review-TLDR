@@ -24,7 +24,7 @@ test.beforeAll(async () => {
       args: [
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
-        `--host-resolver-rules=MAP github.com 127.0.0.1:${github.port}, MAP patch-diff.githubusercontent.com 127.0.0.1:${github.port}`,
+        `--host-resolver-rules=MAP github.com 127.0.0.1:${github.port}, MAP gitlab.com 127.0.0.1:${github.port}, MAP patch-diff.githubusercontent.com 127.0.0.1:${github.port}`,
         "--ignore-certificate-errors",
         "--no-proxy-server",
       ],
@@ -899,4 +899,27 @@ test("copies the explanations as Markdown from the dialog (REQ-UI-12)", async ()
   expect(text).toContain("Overview of the pull request: a small change.");
   expect(text).toContain("- Category: logic");
   expect(text).not.toContain("<b>");
+});
+
+test("shows GitLab as allowed in settings, and explains a GitLab merge request (D-20)", async () => {
+  await context.addCookies([
+    {
+      name: "_gitlab_session",
+      value: "1",
+      domain: "gitlab.com",
+      path: "/",
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const options = await allowSending();
+  const site = options.locator("li.site", { hasText: "GitLab (gitlab.com)" });
+  // The e2e build already holds the permission, because the prompt cannot be driven here.
+  await expect(site).toContainText("Allowed.");
+  await expect(site.getByRole("button", { name: "Stop using on GitLab" })).toBeVisible();
+
+  const page = await openDialog("https://gitlab.com/octo/repo/-/merge_requests/8/diffs");
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  await expect(page.locator("section.overview")).toBeVisible();
+  expect(provider.requests.length).toBeGreaterThan(0);
 });

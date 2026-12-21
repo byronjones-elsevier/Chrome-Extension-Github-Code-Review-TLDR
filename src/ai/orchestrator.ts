@@ -30,6 +30,7 @@ const OUTPUT_TOKENS_PER_SECTION = 220;
 const PROVIDER_WIDE = new Set([
   "auth",
   "no_permission",
+  "site_not_allowed",
   "no_consent",
   "endpoint_changed",
   "no_provider",

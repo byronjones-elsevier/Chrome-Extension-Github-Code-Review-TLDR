@@ -11,6 +11,7 @@ import { consentFor, dialogScope } from "../shared/consent";
 import { isBuiltin, originPattern } from "../shared/settings";
 import { loadSettings, readKey, type Areas } from "../shared/storage";
 import { log } from "../shared/log";
+import { siteAllowed } from "./sites";
 import { llmError, type LlmError } from "./errors";
 import { callProvider } from "./llm";
 import { withRetry } from "./retry";
@@ -136,7 +137,16 @@ export function attachLlmPort(port: PortLike, deps: ExplainWorkerDeps): void {
     } else {
       const controller = new AbortController();
       inFlight.set(message.requestId, controller);
-      void runExplain(message, controller.signal, deps, port.sender?.tab?.id)
+      // Checked on every request, so a site revoked after this page opened is cut off at once.
+      void siteAllowed(port.sender?.url, deps.hasPermission)
+        .then((allowed): Promise<ExplainResult> =>
+          allowed
+            ? runExplain(message, controller.signal, deps, port.sender?.tab?.id)
+            : Promise.resolve({
+                ok: false,
+                error: llmError("site_not_allowed", { providerName: "", host: "" }),
+              }),
+        )
         .catch((): ExplainResult => {
           log("warn", "explain_failed");
           return { ok: false, error: llmError("network", { providerName: "", host: "" }) };

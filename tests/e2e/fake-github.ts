@@ -65,7 +65,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       "-subj",
       "/CN=github.com",
       "-addext",
-      `subjectAltName=DNS:github.com,DNS:${DIFF_HOST}`,
+      `subjectAltName=DNS:github.com,DNS:gitlab.com,DNS:${DIFF_HOST}`,
       "-keyout",
       key,
       "-out",
@@ -84,6 +84,26 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         response.end(body);
       };
+      if (host === "gitlab.com") {
+        // GitLab serves the diff itself, and sends an anonymous visitor to its sign-in page.
+        if (url.pathname === "/users/sign_in") return html(page("Sign in", false));
+        const mr = /^\/(.+)\/-\/merge_requests\/(\d+)(\.diff|\/diffs)?$/.exec(url.pathname);
+        if (mr === null) return html(page("Not a merge request", false));
+        if (mr[3] === ".diff") {
+          if (!(request.headers.cookie ?? "").includes("_gitlab_session=1")) {
+            response.writeHead(302, { location: "/users/sign_in" });
+            response.end();
+            return;
+          }
+          response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+          response.end(diff);
+          return;
+        }
+        const title = "Fix pricing";
+        return html(
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title} (!${mr[2]}) · Merge requests · ${mr[1]} · GitLab</title></head><body><main><div class="detail-page-header"><div class="detail-page-header-actions"></div></div><div class="detail-page-description"><div class="description"><div class="md"><p>Rounds prices to cents.</p></div></div></div></main></body></html>`,
+        );
+      }
       if (host === DIFF_HOST) {
         response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
         response.end(url.pathname.includes("/pull/12") ? SECRET_DIFF : diff);

@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from "../shared/constants";
-import { parsePullRoute, type PullRoute } from "../shared/route";
+import { parsePullRoute, type ForgeId, type PullRoute } from "../shared/route";
 import { createDialog, type Dialog } from "../ui/dialog";
 import { createExplainController } from "./explain-setup";
 import { requestProviders, selectProvider } from "./providers-client";
@@ -7,6 +7,8 @@ import { h } from "../ui/dom";
 import styles from "../ui/styles.css?inline";
 import { titleFrom } from "./description";
 import { loadFocusedDiff } from "./load";
+import { forgeByHost } from "../shared/forges";
+import { watchSite } from "./site-watch";
 
 const HOST_ID = "gfd-host";
 /** How the host is inserted relative to the element a rule finds. */
@@ -31,7 +33,7 @@ interface FoundAnchor {
  * header's actions row, `data-component="PH_Actions"` (the host goes first in
  * the row, before the Preview menu).
  */
-const ANCHORS: AnchorRule[] = [
+const GITHUB_ANCHORS: AnchorRule[] = [
   { selector: ".pr-review-tools", container: (match) => match, insert: "prepend" },
   { selector: ".gh-header-actions", container: (match) => match, insert: "prepend" },
   {
@@ -41,6 +43,17 @@ const ANCHORS: AnchorRule[] = [
   },
   { selector: '[data-component="PH_Actions"]', container: (match) => match, insert: "prepend" },
 ];
+
+/**
+ * GitLab's merge request header actions. This is the long-standing class and is
+ * not yet confirmed on a real page; when it does not match or is hidden, the
+ * button stays at the fixed corner position, which always works.
+ */
+const GITLAB_ANCHORS: AnchorRule[] = [
+  { selector: ".detail-page-header-actions", container: (match) => match, insert: "prepend" },
+];
+
+const ANCHORS: Record<ForgeId, AnchorRule[]> = { github: GITHUB_ANCHORS, gitlab: GITLAB_ANCHORS };
 
 interface Mounted {
   route: PullRoute;
@@ -60,8 +73,8 @@ function isShown(element: Element): boolean {
 }
 
 /** The first preferred anchor that is on screen. Hidden copies, such as a sticky header, are skipped. */
-function findVisibleAnchor(): FoundAnchor | null {
-  for (const rule of ANCHORS) {
+function findVisibleAnchor(forge: ForgeId): FoundAnchor | null {
+  for (const rule of ANCHORS[forge]) {
     for (const match of document.querySelectorAll(rule.selector)) {
       const container = rule.container(match);
       if (container !== null && !rejected.has(container) && isShown(container)) {
@@ -78,7 +91,7 @@ function sameRoute(a: PullRoute, b: PullRoute): boolean {
 
 /** The title for the dialog header, with a plain fallback so the header is never empty. */
 function pullTitle(route: PullRoute): string {
-  return titleFrom(document) ?? `pull request ${route.number}`;
+  return titleFrom(document, route.forge) ?? `pull request ${route.number}`;
 }
 
 let observer: MutationObserver | null = null;
@@ -93,9 +106,9 @@ function observe(): void {
  * Places the host in a visible anchor, or fixed at the corner (REQ-PAGE-2). Our own
  * DOM changes are made while the observer is paused so they do not retrigger it.
  */
-function place(host: HTMLElement): void {
+function place(host: HTMLElement, route: PullRoute): void {
   observer?.disconnect();
-  const anchor = findVisibleAnchor();
+  const anchor = findVisibleAnchor(route.forge);
   let placed = false;
   if (anchor !== null) {
     host.classList.remove("fixed");
@@ -116,8 +129,12 @@ function ensurePlaced(): void {
   if (mounted === null || mounted.dialog.isOpen()) return;
   const { host } = mounted;
   const fixed = host.classList.contains("fixed");
-  if (!host.isConnected || !isShown(host) || (fixed && findVisibleAnchor() !== null)) {
-    place(host);
+  if (
+    !host.isConnected ||
+    !isShown(host) ||
+    (fixed && findVisibleAnchor(mounted.route.forge) !== null)
+  ) {
+    place(host, mounted.route);
   }
 }
 
@@ -142,7 +159,7 @@ function mount(route: PullRoute): void {
     title: pullTitle(route),
     load: (signal) => loadFocusedDiff(route, signal),
     providers: { load: requestProviders, select: selectProvider },
-    explain: () => createExplainController(route, titleFrom(document), dialogId),
+    explain: () => createExplainController(route, titleFrom(document, route.forge), dialogId),
   });
   const button = h("button", {
     class: "open-btn",
@@ -153,7 +170,7 @@ function mount(route: PullRoute): void {
   root.append(button);
   mounted = { route, host, dialog };
   observer = new MutationObserver(scheduleCheck);
-  place(host);
+  place(host, route);
 }
 
 function teardown(): void {
@@ -167,6 +184,7 @@ function teardown(): void {
 
 /** Re-evaluates the route and keeps exactly one button on PR pages (REQ-PAGE-3). */
 function evaluate(): void {
+  if (revoked) return;
   const route = parsePullRoute(location.pathname, location.hostname);
   if (route === null) {
     teardown();
@@ -182,8 +200,18 @@ function evaluate(): void {
   mount(route);
 }
 
+/** The user took this site's permission away: nothing may stay on the page or run again. */
+let revoked = false;
+
+function revoke(): void {
+  revoked = true;
+  teardown();
+}
+
 export function startPage(): void {
   for (const type of ["turbo:load", "turbo:render"]) document.addEventListener(type, evaluate);
   window.addEventListener("popstate", () => setTimeout(evaluate, 0));
+  // Only a site the user allowed from settings can be taken away again.
+  if (forgeByHost(location.hostname)?.optional === true) watchSite(revoke);
   evaluate();
 }

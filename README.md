@@ -59,24 +59,28 @@ icon on the extension's card. To roll back, load the previous release's zip.
    and a "Sort by review priority" button switches back to page order. The
    rating is the model's judgment, made per request, so treat it as a guide for
    where to look first, not a verdict.
-5. After the sections are explained, one more request sends only their
+5. GitLab: in settings, under "Other sites", choose "Use on GitLab" and approve
+   the browser prompt, then reload your GitLab pages. On a gitlab.com merge
+   request the TL;DR button appears and works the same way. The extension asks
+   for no GitLab access until you do this.
+6. After the sections are explained, one more request sends only their
    summaries (not the code) and shows a short overview of the pull request
    above the sections. With ranking on, it also re-rates all sections against
    each other and shows "Why this priority" under each one. Turn it off with
    "Write a pull request overview" in settings.
-6. "Copy as Markdown" in the dialog's toolbar copies the explanations, in the
+7. "Copy as Markdown" in the dialog's toolbar copies the explanations, in the
    order shown, with the overview and ratings, for a review comment or notes.
    It contains no code, and nothing is sent anywhere.
-7. If explanations fail and the short message is not enough, turn on "Show
+8. If explanations fail and the short message is not enough, turn on "Show
    request and reply details for failed explanations" in settings. A failed
    request then adds a collapsed "Show request and response" panel to the
    dialog's activity log. It includes the code that was sent, as in the
    preview; the key is hidden. Test connection shows the same panel without
    the setting.
-8. With "Include the pull request description" on, open "Pull request context
+9. With "Include the pull request description" on, open "Pull request context
    sent with each request" in the dialog to see the title and description
    exactly as they are sent, or why there is none.
-9. The bar above the sections shows the latest status. Open "Activity log" below
+10. The bar above the sections shows the latest status. Open "Activity log" below
    it to scroll back through every status line and section error of the run.
 
 Keys stay on your device and are never exported. Nothing is sent anywhere

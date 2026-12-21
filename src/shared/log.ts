@@ -2,7 +2,12 @@ export type LogLevel = "debug" | "info" | "warn" | "error";
 
 const ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 /** The only events that may be logged. Free text never reaches a log (section 8, REQ-SEC-8). */
-export const LOG_CODES = ["explain_failed", "storage_unrestricted", "handler_failed"] as const;
+export const LOG_CODES = [
+  "explain_failed",
+  "storage_unrestricted",
+  "handler_failed",
+  "sites_sync_failed",
+] as const;
 export type LogCode = (typeof LOG_CODES)[number];
 
 /** Per-field checks: a field passes only in its own known shape, so a key or URL cannot ride along. */

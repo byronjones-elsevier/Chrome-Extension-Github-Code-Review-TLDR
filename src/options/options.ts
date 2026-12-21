@@ -17,6 +17,7 @@ import {
 } from "../shared/settings";
 import { BuiltinError, prepareBuiltin } from "../shared/builtin-model";
 import { chromeAreas, loadSettings, saveSettings } from "../shared/storage";
+import { FORGES } from "../shared/forges";
 import { h } from "../ui/dom";
 import { buildProviderForm } from "./provider-form";
 import { buildSettingsForm } from "./settings-form";
@@ -31,6 +32,8 @@ if (versionElement !== null) versionElement.textContent = chrome.runtime.getMani
 let settings: Settings;
 let keys: Record<string, boolean> = {};
 let granted: Record<string, boolean> = {};
+/** Whether each optional site is allowed, by forge id. */
+let sites: Record<string, boolean> = {};
 let repos: Record<string, "allow" | "deny"> = {};
 /** True when the saved repository decisions could not be read; they may exist and still apply. */
 let reposUnavailable = false;
@@ -66,6 +69,10 @@ async function refreshState(): Promise<void> {
   const listed = await send<ConsentListResponse>({ type: "listConsent" });
   reposUnavailable = listed?.ok !== true;
   repos = listed?.ok === true ? listed.repos : {};
+  sites = {};
+  for (const forge of FORGES.filter((item) => item.optional)) {
+    sites[forge.id] = await chrome.permissions.contains({ origins: [forge.originPattern] });
+  }
   granted = {};
   for (const provider of settings.providers.filter((item) => !isBuiltin(item))) {
     granted[provider.id] = await chrome.permissions.contains({
@@ -332,6 +339,62 @@ function providerItem(provider: Provider): HTMLElement {
   ]);
 }
 
+/**
+ * Sites other than GitHub are not in the install-time permissions, so an update never
+ * disables the extension; the user allows each one here (ENGINEERING.md D-20).
+ */
+function sitesSection(): HTMLElement {
+  const items = FORGES.filter((forge) => forge.optional).map((forge) => {
+    const allowed = sites[forge.id] === true;
+    const id = `site-${forge.id}`;
+    return h("li", { class: "site" }, [
+      h("h3", { text: `${forge.name} (${forge.host})` }),
+      h("p", {
+        text: allowed
+          ? `Allowed. Open ${forge.name} pages show the TL;DR button; reload pages that were already open.`
+          : `Not allowed. The extension does nothing on ${forge.name} until you allow it.`,
+      }),
+      h("div", { class: "actions" }, [
+        allowed
+          ? button(
+              `Stop using on ${forge.name}`,
+              // The prompt needs the click, so nothing is awaited before the browser call.
+              () =>
+                void chrome.permissions
+                  .remove({ origins: [forge.originPattern] })
+                  .then(() => render(id))
+                  .then(() => announce(`Stopped using the extension on ${forge.name}.`)),
+              undefined,
+              id,
+            )
+          : button(
+              `Use on ${forge.name}`,
+              () =>
+                void chrome.permissions
+                  .request({ origins: [forge.originPattern] })
+                  .then((ok) => render(id).then(() => ok))
+                  .then((ok) =>
+                    announce(
+                      ok
+                        ? `Allowed on ${forge.name}. Reload open ${forge.name} pages.`
+                        : `Not allowed on ${forge.name}.`,
+                    ),
+                  ),
+              undefined,
+              id,
+            ),
+      ]),
+    ]);
+  });
+  return h("section", { attrs: { "aria-labelledby": "sites-h" } }, [
+    h("h2", { id: "sites-h", text: "Other sites", attrs: { tabindex: "-1" } }),
+    h("p", {
+      text: "The extension always works on github.com. Allow another site to use it there as well.",
+    }),
+    h("ul", { class: "sites" }, items),
+  ]);
+}
+
 function providersSection(): HTMLElement {
   const children: Node[] = [
     h("h2", { id: "providers-h", text: "AI providers", attrs: { tabindex: "-1" } }),
@@ -549,6 +612,7 @@ async function render(focusId?: string): Promise<void> {
   const active = focusId ?? document.activeElement?.id ?? "";
   root.replaceChildren(
     providersSection(),
+    sitesSection(),
     h("section", { attrs: { "aria-labelledby": "settings-h" } }, [
       h("h2", { id: "settings-h", text: "Settings" }),
       buildSettingsForm(

@@ -1,6 +1,7 @@
 export type LlmErrorCode =
   | "no_provider"
   | "no_permission"
+  | "site_not_allowed"
   | "no_consent"
   | "endpoint_changed"
   | "auth"
@@ -34,6 +35,12 @@ export function llmError(code: LlmErrorCode, context: ErrorContext): LlmError {
       return {
         code,
         message: `Permission needed for ${host}. Open settings and re-save the provider.`,
+      };
+    case "site_not_allowed":
+      return {
+        code,
+        message:
+          "The extension is no longer allowed on this site. Reload the page, or allow it in the extension's settings.",
       };
     case "no_consent":
       return { code, message: "AI explanations are disabled for this repository." };

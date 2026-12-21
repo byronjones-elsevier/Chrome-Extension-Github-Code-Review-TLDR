@@ -321,6 +321,28 @@ describe("attachLlmPort", () => {
     expect(f.posted).toEqual([{ type: "pong" }]);
   });
 
+  it("refuses a request from an optional site whose permission was revoked", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(toolReply.clone()));
+    let allowed = true;
+    const f = fakePort("https://gitlab.com/g/p/-/merge_requests/1");
+    attachLlmPort(f.port, {
+      extensionId: "abc",
+      areas: await setup("allow"),
+      hasPermission: () => Promise.resolve(allowed),
+      fetchImpl,
+    });
+    // The user revokes GitLab after this page opened; the next request is cut off.
+    allowed = false;
+    f.send(message);
+    await vi.waitFor(() => expect(f.posted).toHaveLength(1));
+    expect(f.posted[0]).toMatchObject({
+      requestId: "r1",
+      ok: false,
+      error: { code: "site_not_allowed" },
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("serves only this extension's github.com pages", async () => {
     const deps = {
       extensionId: "abc",

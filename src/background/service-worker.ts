@@ -3,6 +3,8 @@ import { log } from "../shared/log";
 import { createCache, indexedDbStore } from "./cache";
 import { attachLlmPort } from "./explain";
 import { handleMessage } from "./handle-message";
+import { createPresence } from "./presence";
+import { chromeSitesApi, createSiteSync } from "./sites";
 import { chromeAreas } from "../shared/storage";
 
 // Keys live in `storage.local`, which only extension pages and this worker may
@@ -24,6 +26,16 @@ chrome.runtime.onInstalled.addListener(() => void restrictStorage());
 chrome.runtime.onStartup.addListener(() => void restrictStorage());
 void restrictStorage();
 
+// The content script runs on GitLab only while the user has allowed that site; keep the
+// registration in step with the permission (ENGINEERING.md D-20).
+const syncOnce = createSiteSync(chromeSitesApi(), "content.js", () =>
+  log("warn", "sites_sync_failed"),
+);
+const sync = (): void => void syncOnce();
+chrome.runtime.onInstalled.addListener(sync);
+chrome.runtime.onStartup.addListener(sync);
+chrome.permissions.onAdded.addListener(sync);
+
 // Clicking the toolbar icon opens the settings page (manifest `action`).
 chrome.action.onClicked.addListener(() => {
   void chrome.runtime.openOptionsPage();
@@ -39,6 +51,18 @@ const deps = {
   cache: createCache(indexedDbStore()),
 };
 
+// Open pages on an optional site keep a line to the worker, so revoking the site removes
+// their button and dialog at once instead of at the next page load.
+const presence = createPresence({
+  extensionId: deps.extensionId,
+  hasPermission: deps.hasPermission,
+});
+chrome.permissions.onRemoved.addListener(() => {
+  sync();
+  void presence.recheck();
+});
+chrome.runtime.onConnect.addListener((port) => presence.attach(port));
+
 chrome.runtime.onConnect.addListener((port) =>
   attachLlmPort(port, {
     extensionId: deps.extensionId,
@@ -51,7 +75,8 @@ chrome.runtime.onConnect.addListener((port) =>
 // without CORS headers (REQ-PAGE-4), so the worker fetches it.
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
   const pending =
-    handleMessage(message, sender, chrome.runtime.id) ?? handleAdminMessage(message, sender, deps);
+    handleMessage(message, sender, chrome.runtime.id, undefined, deps.hasPermission) ??
+    handleAdminMessage(message, sender, deps);
   if (pending === null) return false;
   void pending.then(sendResponse, () => {
     log("warn", "handler_failed");

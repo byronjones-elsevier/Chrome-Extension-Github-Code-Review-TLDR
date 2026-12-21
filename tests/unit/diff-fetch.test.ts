@@ -103,7 +103,7 @@ describe("handleMessage", () => {
     ["lookalike host", good, { id: "ext", url: "https://github.com.evil.example/x" }],
     ["bad owner", { ...good, owner: "a/b" }, sender],
     ["bad number", { ...good, number: -1 }, sender],
-    ["unknown forge", { ...good, forge: "gitlab" }, sender],
+    ["unknown forge", { ...good, forge: "bitbucket" }, sender],
     ["missing forge", { type: "diff", owner: "octo", repo: "repo", number: 7 }, sender],
     ["wrong type", { ...good, type: "llm" }, sender],
     ["not an object", "diff", sender],
@@ -111,5 +111,24 @@ describe("handleMessage", () => {
     fetcher.mockClear();
     expect(handleMessage(message, from, "ext", fetcher)).toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("handleMessage on an optional site (D-20)", () => {
+  const request = { type: "diff", forge: "gitlab", owner: "g", repo: "p", number: 1 };
+  const sender = { id: "ext", url: "https://gitlab.com/g/p/-/merge_requests/1" };
+  const fetcher = vi.fn().mockResolvedValue({ ok: true, text: "d", truncated: false });
+
+  it("serves the page only while the permission is held", async () => {
+    fetcher.mockClear();
+    const served = await handleMessage(request, sender, "ext", fetcher, () =>
+      Promise.resolve(true),
+    );
+    expect(served).toMatchObject({ ok: true });
+    const refused = await handleMessage(request, sender, "ext", fetcher, () =>
+      Promise.resolve(false),
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "site_not_allowed" } });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

@@ -69,6 +69,25 @@ describe("page messages", () => {
     expect(JSON.stringify(value)).not.toContain("anthropic");
   });
 
+  it("serves a page on an optional site only while its permission is held", async () => {
+    const gitlab = { id: "abc", url: "https://gitlab.com/g/p/-/merge_requests/1", tab: { id: 7 } };
+    const held = await handleAdminMessage({ type: "settings" }, gitlab, await deps());
+    expect(held).toMatchObject({ ok: true });
+    const revoked = await handleAdminMessage(
+      { type: "settings" },
+      gitlab,
+      await deps({ hasPermission: () => Promise.resolve(false) }),
+    );
+    expect(revoked).toMatchObject({ ok: false, error: { code: "site_not_allowed" } });
+    // GitHub needs no optional permission.
+    const github = await handleAdminMessage(
+      { type: "settings" },
+      page,
+      await deps({ hasPermission: () => Promise.resolve(false) }),
+    );
+    expect(github).toMatchObject({ ok: true });
+  });
+
   it("lists providers without keys or URLs beyond the host", async () => {
     const value = await handleAdminMessage({ type: "providers" }, page, await deps());
     expect(value).toEqual({

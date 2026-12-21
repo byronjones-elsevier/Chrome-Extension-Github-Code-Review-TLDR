@@ -1,4 +1,5 @@
 import { isSupportedPageUrl } from "../shared/forges";
+import { siteAllowed } from "./sites";
 import { sha256Hex } from "../core/hash";
 import {
   adminMessageSchema,
@@ -70,6 +71,8 @@ const FAILURES: Record<string, string> = {
   storage_unrestricted:
     'This browser cannot keep saved keys away from web pages. Turn off "Remember API key on this device" to keep the key for this session only.',
   storage: "The extension could not save that. Try again.",
+  site_not_allowed:
+    "The extension is no longer allowed on this site. Reload the page, or allow it in the extension's settings.",
 };
 
 function failure(code: string): { ok: false; error: { code: string; message: string } } {
@@ -209,6 +212,18 @@ export function handleAdminMessage(
   sender: SenderLike,
   deps: AdminDeps,
 ): Promise<Reply> | null {
+  if (sender.id !== deps.extensionId) return null;
+  const page = pageMessageSchema.safeParse(message);
+  if (page.success && isSupportedPageUrl(sender.url)) {
+    // A page on an optional site is served only while its permission is held.
+    return siteAllowed(sender.url, deps.hasPermission).then((allowed) =>
+      allowed ? (answer(message, sender, deps) ?? failure("storage")) : failure("site_not_allowed"),
+    );
+  }
+  return answer(message, sender, deps);
+}
+
+function answer(message: unknown, sender: SenderLike, deps: AdminDeps): Promise<Reply> | null {
   if (sender.id !== deps.extensionId) return null;
   const page = pageMessageSchema.safeParse(message);
   if (page.success) {

@@ -7,6 +7,24 @@ and are not recorded here.
 
 ---
 
+### feat/gitlab: GitLab merge requests (F2 of D-20)
+
+- Branch: `feat/gitlab`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T02:00:00Z
+- What it did:
+  - The extension works on gitlab.com merge requests: the TL;DR button, the focused diff, explanations, the overview, and export. The worker fetches the merge request's `.diff` with the user's session; a redirect to the sign-in page gives the usual "Sign in to GitLab" message.
+  - Nested groups work (`group/sub/project`). The consent id is `gitlab.com/<path>`, so a GitLab project never shares a decision with a GitHub repository.
+  - GitLab is an optional permission: settings has "Other sites" with "Use on GitLab" and "Stop using on GitLab". The worker registers the content script while the permission is held and removes it when it is not (new `scripting` permission, no install warning), so updating does not disable the extension.
+  - File links use the SHA-1 of the path on the `/diffs` page. Diff error messages name the site.
+  - Page code is now per site: anchors, title, and description readers.
+  - Review fixes: revoking GitLab now also affects pages that are already open. The worker checks the site's permission on every page message, diff request, and explain request (new `site_not_allowed` error), pages on an optional site keep a port so the worker can tell them to remove their button and dialog when the permission is removed, and permission syncs run one at a time so a late older sync cannot undo a newer one.
+- Spec and docs: ENGINEERING.md D-20 (owner's answers, GitLab as built, F2), the manifest sample, non-goals; README step for GitLab; HANDOFF (H-20, Bitbucket check).
+- Verification: unit tests for the GitLab routes, addresses, hash, the registration sync (including the race), the permission gates, the revocation port, and site names; e2e tests on a fake GitLab for the button, nested groups, links, the signed-out message, and an explained merge request. Typecheck, lint, unit and e2e tests pass.
+- Notes: the GitLab page selectors are the long-standing ones and are not confirmed on a real page (H-20); the button falls back to a fixed corner position. The prompt for the permission cannot be driven by automation. The dialog still says "pull request" for a merge request.
+
+---
+
 ### refactor/forge-interface: a Forge interface, with GitHub as the only forge
 
 - Branch: `refactor/forge-interface`, base `main`

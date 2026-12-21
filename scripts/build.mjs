@@ -63,7 +63,11 @@ async function copyStatic() {
     // Playwright cannot click Chrome's permission prompt, so the test build
     // grants the local fake provider's origins up front. The shipped manifest
     // keeps them optional.
-    manifest.host_permissions.push("http://127.0.0.1/*", "http://localhost/*");
+    manifest.host_permissions.push(
+      "http://127.0.0.1/*",
+      "http://localhost/*",
+      "https://gitlab.com/*",
+    );
   }
   await writeFile(path.join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   await cp(path.join(root, "src/icons"), path.join(dist, "icons"), { recursive: true });
