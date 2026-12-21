@@ -23,7 +23,7 @@ import {
   setRepoConsent,
 } from "../shared/consent";
 import { pageSettings } from "../shared/page-settings";
-import { originPattern, type Provider } from "../shared/settings";
+import { hostOf, isBuiltin, originPattern, type Provider } from "../shared/settings";
 import {
   deleteKey,
   keyStatus,
@@ -100,8 +100,8 @@ async function summarize(provider: Provider): Promise<ProviderSummary> {
     maxOutputTokens: provider.maxOutputTokens,
     name: provider.name,
     model: provider.model,
-    host: new URL(provider.baseUrl).host,
-    endpoint: await sha256Hex(provider.baseUrl),
+    host: hostOf(provider),
+    endpoint: await sha256Hex(provider.baseUrl === "" ? provider.kind : provider.baseUrl),
   };
 }
 
@@ -110,6 +110,10 @@ async function testConnection(deps: AdminDeps, providerId: string): Promise<Test
   const provider = settings.providers.find((item) => item.id === providerId);
   if (provider === undefined)
     return { ok: false, error: llmError("no_provider", { providerName: "", host: "" }) };
+  if (isBuiltin(provider)) {
+    // The model only runs in a window; the options page tests it there.
+    return { ok: false, error: llmError("no_provider", { providerName: "", host: "" }) };
+  }
   const host = new URL(provider.baseUrl).host;
   const context = { providerName: provider.name, host };
   if (!(await deps.hasPermission(originPattern(provider.baseUrl)))) {

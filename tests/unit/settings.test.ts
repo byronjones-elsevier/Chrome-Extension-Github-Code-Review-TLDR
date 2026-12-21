@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_EXCLUDE_GLOBS,
   DEFAULT_SETTINGS,
+  builtinProvider,
+  hostOf,
   normalizeBaseUrl,
   originPattern,
   parseSettings,
@@ -219,5 +221,27 @@ describe("pageSettings", () => {
     });
     expect(page.contextLines).toBe(5);
     expect(JSON.stringify(page)).not.toContain("anthropic");
+  });
+});
+
+describe("Chrome built-in provider", () => {
+  const builtin = builtinProvider("22222222-2222-4222-8222-222222222222", "Chrome built-in model");
+
+  it("is valid with no address and shows this device as its host", () => {
+    const checked = validateSettings({ ...DEFAULT_SETTINGS, providers: [builtin] });
+    expect(checked.ok).toBe(true);
+    expect(hostOf(builtin)).toBe("this device");
+  });
+
+  it("is invalid with an address, and a remote provider is invalid without one", () => {
+    expect(
+      validateSettings({
+        ...DEFAULT_SETTINGS,
+        providers: [{ ...builtin, baseUrl: "https://example.com" }],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateSettings({ ...DEFAULT_SETTINGS, providers: [{ ...provider, baseUrl: "" }] }).ok,
+    ).toBe(false);
   });
 });

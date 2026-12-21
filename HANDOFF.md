@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-18T17:00:00Z
+Outstanding work only. Last updated: 2026-12-21T14:30:00Z
 
 ## Status
 
@@ -29,6 +29,7 @@ None.
 
 ## Known issues, risks, and unverified areas
 
+- The Chrome built-in model has only run against stubs. Chrome documents `LanguageModel` for windows and says nothing about content scripts, which is where explanations call it. On a real Chrome 138+ with the model, check that Test connection downloads it and that a PR explains. If a content script does not see `LanguageModel`, the fallback is an offscreen document that the worker messages. Also check the quality of a small model's JSON and the English-only output.
 - Priority ranking has only been run against the fake provider. With a real model, check that ratings look sensible and that a small local model returns a priority (without one the section sorts last). Each request rates only its own file's sections, so ratings are approximate across files; if that proves too coarse, a second pass that ranks all sections together is the next step.
 - The CodeQL workflow has not run on GitHub. Code scanning must be enabled in the repository settings (a private repository needs GitHub Code Security) or its upload step fails. Run it from the Actions tab and read the first log.
 - The company does not grant API keys to user accounts, so H-4 and H-15 (real Anthropic and OpenAI calls) cannot be done until that changes. Local models were verified once (Gemma 4 E2B instruction-tuned); Ollama, LM Studio, and llama.cpp specifically are not each confirmed.

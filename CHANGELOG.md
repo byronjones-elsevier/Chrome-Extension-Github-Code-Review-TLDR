@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### feat/chrome-builtin-model: add Chrome's built-in model as a provider
+
+- Branch: `feat/chrome-builtin-model`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T14:30:00Z
+- What it did:
+  - A new provider kind, `chrome-builtin`, uses Chrome's Prompt API. It has no address, key, permission, or consent step because nothing is sent.
+  - The model is called from the content script (explanations) and the options page (Test connection), since Chrome exposes it to windows only. The worker refuses such a provider. Requests run one at a time, in a fresh session that is always destroyed, with the same JSON schema as `responseConstraint`.
+  - A request never starts a download; Test connection downloads the model from the click and reports progress.
+  - Options page: "Add Chrome built-in model" button; the entry has no Edit, key, or permission controls.
+- Spec and docs: ENGINEERING.md REQ-PROV-1, REQ-PROV-7, 3.2; README; HANDOFF.
+- Verification: unit tests for the wrapper (availability, no download, cancel, timeout, quota, bad JSON, progress, ranked schema) and the settings rules; end-to-end tests for adding, downloading, and an unsupported device, with a stubbed `LanguageModel`. Typecheck, lint, and unit and end-to-end tests pass.
+- Notes: not run against the real model. Whether a content script sees `LanguageModel` is not documented; the HANDOFF names the fallback.
+
+---
+
 ### feat/priority-ranking: rank sections by review priority
 
 - Branch: `feat/priority-ranking`, base `main`

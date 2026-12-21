@@ -42,7 +42,9 @@ icon on the extension's card. To roll back, load the previous release's zip.
    focused diff opens in a dialog; hidden changes are one click away.
 2. For explanations, open the extension's settings, add a provider (Anthropic or
    an OpenAI-compatible endpoint), and save. Chrome asks you to allow that one
-   address. Use "Test connection" to check the key.
+   address. Use "Test connection" to check the key. Or choose "Add Chrome
+   built-in model" to use the model inside Chrome: nothing is sent anywhere
+   and no key is needed (see below).
 3. Under the default Privacy setting the dialog asks before sending code from a
    repository: "Send once" (this dialog only), "Always for this repo", or
    "Cancel", with a preview of the exact payload. Secrets are redacted and
@@ -62,6 +64,18 @@ Keys stay on your device and are never exported. Nothing is sent anywhere
 except to the provider you configure. There is no telemetry.
 
 ## Local models
+
+### Chrome built-in model
+
+Chrome 138 or later can run a small model itself (the Prompt API). In settings
+choose **Add Chrome built-in model**, then **Test connection**: Chrome downloads
+the model once (about 22 GB of free disk space is needed, plus a supported GPU
+or 16 GB of RAM) and shows progress. Code never leaves the device, so there is no
+permission, key, or consent prompt. Explanations are in English and run one
+request at a time, so large pull requests are slow. If Chrome has not
+downloaded the model, explaining stops with a message to run Test connection.
+
+### Local servers
 
 No key is needed for a model that runs on your machine, so no code leaves it.
 Add a provider of type OpenAI-compatible with an empty key field:

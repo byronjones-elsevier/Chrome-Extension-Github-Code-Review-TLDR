@@ -45,48 +45,56 @@ export function originPattern(baseUrl: string): string {
   return `${url.protocol}//${url.hostname}/*`;
 }
 
-const providerSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().trim().min(1, PROVIDER_MESSAGES.name).max(60, PROVIDER_MESSAGES.name),
-  kind: z.enum(["anthropic", "openai-compatible"]),
-  baseUrl: z
-    .string()
-    .refine((value) => normalizeBaseUrl(value) === value, PROVIDER_MESSAGES.baseUrl),
-  model: z
-    .string()
-    .min(1, PROVIDER_MESSAGES.model)
-    .max(120, PROVIDER_MESSAGES.model)
-    .regex(/^\S+$/, PROVIDER_MESSAGES.model),
-  extraHeaders: z
-    .record(z.string(), z.string())
-    .default({})
-    .refine(
-      (headers) =>
-        Object.keys(headers).every(
-          (name) =>
-            /^[A-Za-z0-9-]+$/.test(name) &&
-            !RESERVED_HEADERS.has(name.toLowerCase()) &&
-            !CREDENTIAL_HEADER.test(name),
-        ),
-      PROVIDER_MESSAGES.header,
-    )
-    .refine(
-      (headers) => Object.values(headers).every((value) => !/[\r\n]/.test(value)),
-      PROVIDER_MESSAGES.header,
-    ),
-  maxOutputTokens: z
-    .number()
-    .int(PROVIDER_MESSAGES.maxOutputTokens)
-    .min(256, PROVIDER_MESSAGES.maxOutputTokens)
-    .max(16000, PROVIDER_MESSAGES.maxOutputTokens)
-    .default(2048),
-  temperature: z
-    .number(PROVIDER_MESSAGES.temperature)
-    .min(0, PROVIDER_MESSAGES.temperature)
-    .max(1, PROVIDER_MESSAGES.temperature)
-    .default(0.2),
-  keyPersistence: z.enum(["persistent", "session"]).default("persistent"),
-});
+const providerSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().trim().min(1, PROVIDER_MESSAGES.name).max(60, PROVIDER_MESSAGES.name),
+    kind: z.enum(["anthropic", "openai-compatible", "chrome-builtin"]),
+    /** Empty for the Chrome built-in model, which has no address. */
+    baseUrl: z.string(),
+    model: z
+      .string()
+      .min(1, PROVIDER_MESSAGES.model)
+      .max(120, PROVIDER_MESSAGES.model)
+      .regex(/^\S+$/, PROVIDER_MESSAGES.model),
+    extraHeaders: z
+      .record(z.string(), z.string())
+      .default({})
+      .refine(
+        (headers) =>
+          Object.keys(headers).every(
+            (name) =>
+              /^[A-Za-z0-9-]+$/.test(name) &&
+              !RESERVED_HEADERS.has(name.toLowerCase()) &&
+              !CREDENTIAL_HEADER.test(name),
+          ),
+        PROVIDER_MESSAGES.header,
+      )
+      .refine(
+        (headers) => Object.values(headers).every((value) => !/[\r\n]/.test(value)),
+        PROVIDER_MESSAGES.header,
+      ),
+    maxOutputTokens: z
+      .number()
+      .int(PROVIDER_MESSAGES.maxOutputTokens)
+      .min(256, PROVIDER_MESSAGES.maxOutputTokens)
+      .max(16000, PROVIDER_MESSAGES.maxOutputTokens)
+      .default(2048),
+    temperature: z
+      .number(PROVIDER_MESSAGES.temperature)
+      .min(0, PROVIDER_MESSAGES.temperature)
+      .max(1, PROVIDER_MESSAGES.temperature)
+      .default(0.2),
+    keyPersistence: z.enum(["persistent", "session"]).default("persistent"),
+  })
+  .superRefine((provider, context) => {
+    const valid =
+      provider.kind === "chrome-builtin"
+        ? provider.baseUrl === ""
+        : normalizeBaseUrl(provider.baseUrl) === provider.baseUrl;
+    if (!valid)
+      context.addIssue({ code: "custom", path: ["baseUrl"], message: PROVIDER_MESSAGES.baseUrl });
+  });
 
 const providersSchema = z
   .array(providerSchema)
@@ -141,6 +149,34 @@ const SECTION_SCHEMAS = {
 } as const;
 
 export type Provider = z.infer<typeof providerSchema>;
+
+/** Name of the Chrome built-in model, shown where other providers show a host. */
+export const BUILTIN_HOST = "this device";
+
+/** The Chrome built-in model runs on the device, in the page; nothing is sent, so no address, key, or permission applies. */
+export function isBuiltin(provider: Pick<Provider, "kind">): boolean {
+  return provider.kind === "chrome-builtin";
+}
+
+/** The provider's host, or "this device" for the Chrome built-in model. */
+export function hostOf(provider: Pick<Provider, "kind" | "baseUrl">): string {
+  return isBuiltin(provider) ? BUILTIN_HOST : new URL(provider.baseUrl).host;
+}
+
+/** The provider that Add > Chrome built-in model saves. */
+export function builtinProvider(id: string, name: string): Provider {
+  return {
+    id,
+    name,
+    kind: "chrome-builtin",
+    baseUrl: "",
+    model: "chrome-built-in",
+    extraHeaders: {},
+    maxOutputTokens: 1024,
+    temperature: 0.2,
+    keyPersistence: "session",
+  };
+}
 export type Settings = {
   schemaVersion: 1;
   providers: Provider[];
