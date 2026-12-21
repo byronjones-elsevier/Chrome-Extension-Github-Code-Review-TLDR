@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### feat/export-markdown: copy the explanations as Markdown
+
+- Branch: `feat/export-markdown`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T23:00:00Z
+- What it did:
+  - A "Copy as Markdown" button in the dialog toolbar, shown once any section is explained, copies the title, the overview, and each explained section (path, lines, category, priority and reason, summary) in the order shown.
+  - It contains no code. Model text is written so it cannot become HTML when pasted; code spans are kept.
+  - The result is announced in the status line and the activity log. The clipboard is written from the click, with a select-and-copy fallback.
+- Spec and docs: ENGINEERING.md REQ-UI-12; README usage steps.
+- Verification: unit tests for the Markdown (order, escaping, empty cases); an e2e test that clicks the button and reads the clipboard. Typecheck, lint, unit and e2e tests pass.
+- Notes: the clipboard fallback is not covered by a test.
+
+---
+
 ### feat/synthesis-pass: pull request overview and cross-file ranking
 
 - Branch: `feat/synthesis-pass`, base `main`
