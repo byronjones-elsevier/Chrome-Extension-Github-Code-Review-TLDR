@@ -603,6 +603,12 @@ for example `https://api.openai.com/v1`).
   prompt only. Remember the step per provider for the session. Local servers
   differ in what they accept, so each step is tried only after the one before
   it is refused.
+- Fallback for newer models: a HTTP 400 or 422 whose body names `max_tokens`
+  is retried with `max_completion_tokens` in its place, and one that names
+  `temperature` is retried without `temperature` (reasoning models accept only
+  the default). Each step is taken once and remembered per provider for the
+  session. A 400 that names neither these nor the response format is not
+  retried.
 - Result: `choices[0].message.content` parsed as JSON. Local and reasoning
   models often wrap the object, so a `<think>` block, a Markdown code fence, or
   text around the object is tolerated: the first JSON object is taken.

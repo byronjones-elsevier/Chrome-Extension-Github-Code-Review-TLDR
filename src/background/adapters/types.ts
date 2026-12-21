@@ -9,6 +9,10 @@ export interface LlmRequest {
   jsonObjectFallback?: boolean;
   /** OpenAI-compatible only: send no `response_format` at all; the schema is in the prompt text. */
   promptOnly?: boolean;
+  /** OpenAI-compatible only: send `max_completion_tokens`, which newer models require instead of `max_tokens`. */
+  completionTokens?: boolean;
+  /** OpenAI-compatible only: send no `temperature`, which reasoning models reject. */
+  omitTemperature?: boolean;
 }
 
 export interface BuiltRequest {
