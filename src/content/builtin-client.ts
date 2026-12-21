@@ -7,7 +7,11 @@ import type { LlmClient } from "./llm-client";
  * this page. Nothing is sent anywhere, so the worker, its consent check, and any
  * key or permission are not involved.
  */
-export function createBuiltinClient(timeoutMs: number, api?: BuiltinApi): LlmClient {
+export function createBuiltinClient(
+  timeoutMs: number,
+  api?: BuiltinApi,
+  language = "en",
+): LlmClient {
   return {
     async explain(request, signal) {
       try {
@@ -17,6 +21,7 @@ export function createBuiltinClient(timeoutMs: number, api?: BuiltinApi): LlmCli
             user: request.user,
             schema: request.ranked === true ? RANKED_OUTPUT_JSON_SCHEMA : OUTPUT_JSON_SCHEMA,
             timeoutMs,
+            language,
             signal,
           },
           api,

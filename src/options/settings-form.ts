@@ -1,3 +1,4 @@
+import { AUTO_LANGUAGE, LANGUAGE_CHOICES, nameForTag } from "../shared/languages";
 import { validateSettings, type Settings } from "../shared/settings";
 import { h } from "../ui/dom";
 import {
@@ -76,11 +77,19 @@ export function buildSettingsForm(
     hint: "One glob per line. These files still appear in the focused diff.",
   });
 
-  const language = inputField("e-language", {
+  // A value saved earlier (or imported) that is not in the list stays selectable.
+  const known = new Set(LANGUAGE_CHOICES.map((choice) => choice.name));
+  const savedLanguage = current.explain.language;
+  const language = selectField("e-language", {
     label: "Explanation language",
-    type: "text",
-    value: current.explain.language,
-    attrs: { maxlength: "40" },
+    value: savedLanguage,
+    options: [
+      [AUTO_LANGUAGE, `Browser language (${nameForTag(navigator.language)})`],
+      ...(savedLanguage === AUTO_LANGUAGE || known.has(savedLanguage)
+        ? []
+        : [[savedLanguage, savedLanguage] as const]),
+      ...LANGUAGE_CHOICES.map((choice) => [choice.name, choice.name] as const),
+    ],
   });
   const detail = selectField("e-detail", {
     label: "Detail",

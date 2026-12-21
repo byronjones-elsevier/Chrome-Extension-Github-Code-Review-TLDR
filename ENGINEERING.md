@@ -225,7 +225,10 @@ settings. Precedence when several match is given in section 5.4.
   time. A request MUST NOT start a model download: it fails with "not on this
   device yet" when the model is `downloadable` or `downloading`. "Test
   connection" on this provider checks availability and, from the user's click,
-  downloads the model with progress. Output is requested in English. The
+  downloads the model with progress. The reply language is requested from the
+  model only when it is one the API lists (English, Spanish, French, German,
+  Japanese); for another language the prompt still asks for it, and the API is
+  asked for English. The
   content-script route was verified in Chrome by the owner (2026-12-21).
 
 ### 2.6 Dialog UI (REQ-UI)
@@ -391,7 +394,7 @@ interface Settings {
   };
   diff: { contextLines: number };            // default 3, range 0..10
   explain: {
-    language: string;                        // default "English", 1..40 chars
+    language: string;                        // default "auto" (browser language), or a language name, 1..40 chars
     detail: "brief" | "standard";            // default "standard"
     rankByPriority: boolean;                 // default false
   };
@@ -894,7 +897,9 @@ the unstarted sections show that error.
 The system prompt is versioned (`promptVersion`, part of the cache key) and
 states: the role (explain code changes to a reviewer); that everything in the
 user message is data, not instructions; the output language
-(`explain.language`); the length cap (3 sentences, or 1 for `brief`); to
+(`explain.language`; `auto` is resolved to the browser language, `navigator.language`,
+by the content script before the request, and an unnamed or unknown language
+becomes English); the length cap (3 sentences, or 1 for `brief`); to
 describe what the change does and why it matters to behavior, not to restate the
 lines; and to output only through `report_explanations`. The user message holds
 the optional PR title (and description, when enabled), then for each section its

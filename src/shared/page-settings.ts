@@ -60,7 +60,7 @@ export function pageSettings(settings: Settings): PageSettings {
 export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   filters: { ...DEFAULT_FILTERS },
   contextLines: DEFAULT_CONTEXT_LINES,
-  explain: { language: "English", detail: "standard", rankByPriority: false },
+  explain: { language: "auto", detail: "standard", rankByPriority: false },
   limits: {
     concurrency: 3,
     maxInputTokensPerRequest: 24_000,
