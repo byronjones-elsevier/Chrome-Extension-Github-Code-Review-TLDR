@@ -789,7 +789,7 @@ test("explains in the browser language by default and in the chosen language oth
 
   const first = await openDialog("https://github.com/octo/repo/pull/8/files");
   await expect(first.locator(".explainbar")).toContainText("Explanations finished.");
-  expect(provider.requests.at(-1)?.body).toMatch(/Write in English/);
+  expect(provider.requests.at(-1)?.body).toMatch(/Write every summary in English/);
 
   await select.selectOption("French");
   await options.getByRole("button", { name: "Save settings" }).click();
@@ -797,5 +797,5 @@ test("explains in the browser language by default and in the chosen language oth
   provider.requests.length = 0;
   const second = await openDialog("https://github.com/octo/repo/pull/8/files");
   await expect(second.locator(".explainbar")).toContainText("Explanations finished.");
-  expect(provider.requests.at(-1)?.body).toMatch(/Write in French/);
+  expect(provider.requests.at(-1)?.body).toMatch(/Write every summary in French/);
 });
