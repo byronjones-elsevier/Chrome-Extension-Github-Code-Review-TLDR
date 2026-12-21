@@ -4,6 +4,7 @@ import { diffUrl, parsePullRoute } from "../../src/shared/route";
 describe("parsePullRoute", () => {
   it("recognizes the conversation view", () => {
     expect(parsePullRoute("/octo/repo.name/pull/42")).toEqual({
+      forge: "github",
       owner: "octo",
       repo: "repo.name",
       number: 42,

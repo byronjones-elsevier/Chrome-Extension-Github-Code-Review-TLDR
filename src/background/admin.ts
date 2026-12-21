@@ -1,3 +1,4 @@
+import { isSupportedPageUrl } from "../shared/forges";
 import { sha256Hex } from "../core/hash";
 import {
   adminMessageSchema,
@@ -211,7 +212,7 @@ export function handleAdminMessage(
   if (sender.id !== deps.extensionId) return null;
   const page = pageMessageSchema.safeParse(message);
   if (page.success) {
-    if (!(sender.url ?? "").startsWith("https://github.com/")) return null;
+    if (!isSupportedPageUrl(sender.url)) return null;
     if (page.data.type === "settings") {
       return loadSettings(deps.areas).then(({ settings }) => ({
         ok: true as const,

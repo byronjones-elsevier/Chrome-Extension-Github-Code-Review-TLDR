@@ -73,7 +73,7 @@ function findVisibleAnchor(): FoundAnchor | null {
 }
 
 function sameRoute(a: PullRoute, b: PullRoute): boolean {
-  return a.owner === b.owner && a.repo === b.repo && a.number === b.number;
+  return a.forge === b.forge && a.owner === b.owner && a.repo === b.repo && a.number === b.number;
 }
 
 /** The title for the dialog header, with a plain fallback so the header is never empty. */
@@ -167,7 +167,7 @@ function teardown(): void {
 
 /** Re-evaluates the route and keeps exactly one button on PR pages (REQ-PAGE-3). */
 function evaluate(): void {
-  const route = parsePullRoute(location.pathname);
+  const route = parsePullRoute(location.pathname, location.hostname);
   if (route === null) {
     teardown();
     return;

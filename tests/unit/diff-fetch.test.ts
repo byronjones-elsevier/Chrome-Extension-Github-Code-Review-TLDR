@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fetchDiff, MAX_DIFF_BYTES } from "../../src/background/diff-fetch";
 import { handleMessage } from "../../src/background/handle-message";
 
-const route = { owner: "octo", repo: "repo", number: 7 };
+const route = { forge: "github" as const, owner: "octo", repo: "repo", number: 7 };
 
 function responseWith(
   body: string,
@@ -103,6 +103,8 @@ describe("handleMessage", () => {
     ["lookalike host", good, { id: "ext", url: "https://github.com.evil.example/x" }],
     ["bad owner", { ...good, owner: "a/b" }, sender],
     ["bad number", { ...good, number: -1 }, sender],
+    ["unknown forge", { ...good, forge: "gitlab" }, sender],
+    ["missing forge", { type: "diff", owner: "octo", repo: "repo", number: 7 }, sender],
     ["wrong type", { ...good, type: "llm" }, sender],
     ["not an object", "diff", sender],
   ])("ignores %s", (_name, message, from) => {

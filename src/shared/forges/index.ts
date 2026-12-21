@@ -1,0 +1,20 @@
+import { github } from "./github";
+import type { Forge } from "./types";
+
+export type { Forge, ForgeId, PullRoute, RouteParts } from "./types";
+
+/** The sites the extension works on, one `Forge` each. */
+export const FORGES: readonly Forge[] = [github];
+
+export function forgeById(id: unknown): Forge | undefined {
+  return FORGES.find((forge) => forge.id === id);
+}
+
+export function forgeByHost(host: string): Forge | undefined {
+  return FORGES.find((forge) => forge.host === host);
+}
+
+/** True for the address of a page of a supported site; the worker serves only these senders. */
+export function isSupportedPageUrl(url: string | undefined): boolean {
+  return FORGES.some((forge) => (url ?? "").startsWith(`https://${forge.host}/`));
+}

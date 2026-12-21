@@ -1,5 +1,6 @@
 import { diffError } from "../shared/errors";
 import type { DiffRequest, DiffResponse } from "../shared/messages";
+import { forgeById } from "../shared/forges";
 import { diffUrl } from "../shared/route";
 
 export const MAX_DIFF_BYTES = 5 * 1024 * 1024;
@@ -36,11 +37,11 @@ async function readCapped(response: Response, maxBytes: number): Promise<CappedT
   return { text: text + decoder.decode(), truncated: false };
 }
 
-function isLoginRedirect(response: Response): boolean {
+function isLoginRedirect(response: Response, forgeId: DiffRequest["forge"]): boolean {
   if (!response.redirected) return false;
   try {
     const { pathname } = new URL(response.url);
-    return pathname === "/login" || pathname.startsWith("/login/") || pathname === "/session";
+    return forgeById(forgeId)?.isLoginPath(pathname) ?? false;
   } catch {
     return false;
   }
@@ -52,7 +53,7 @@ function isLoginRedirect(response: Response): boolean {
  * reading stops at the size limit.
  */
 export async function fetchDiff(
-  request: Pick<DiffRequest, "owner" | "repo" | "number">,
+  request: Pick<DiffRequest, "forge" | "owner" | "repo" | "number">,
   fetchImpl: FetchLike = fetch,
   maxBytes: number = MAX_DIFF_BYTES,
 ): Promise<DiffResponse> {
@@ -66,7 +67,7 @@ export async function fetchDiff(
   } catch {
     return { ok: false, error: diffError("github_network") };
   }
-  if ([401, 403, 404].includes(response.status) || isLoginRedirect(response)) {
+  if ([401, 403, 404].includes(response.status) || isLoginRedirect(response, request.forge)) {
     return { ok: false, error: diffError("github_access") };
   }
   if (!response.ok) {
