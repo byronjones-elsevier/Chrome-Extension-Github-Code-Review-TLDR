@@ -50,6 +50,12 @@ describe("Chrome built-in model", () => {
     expect(session.destroy).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the model for the reply language", async () => {
+    const { api, created } = fakeApi("available");
+    await runBuiltin({ ...request, language: "fr" }, api);
+    expect(created[0]).toMatchObject({ expectedOutputs: [{ type: "text", languages: ["fr"] }] });
+  });
+
   it("never starts a download from a request", async () => {
     const { api, created } = fakeApi("downloadable");
     await expect(runBuiltin(request, api)).rejects.toMatchObject({ code: "needs_download" });

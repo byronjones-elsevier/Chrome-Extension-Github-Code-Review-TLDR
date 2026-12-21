@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### feat/language-choice: explain in the browser language, with a language selector
+
+- Branch: `feat/language-choice`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T15:40:00Z
+- What it did:
+  - The "Explanation language" setting is now a list. The default, `auto`, uses the browser language (`navigator.language`), resolved to a name in the content script before the request. Other choices are 15 common languages; a value saved earlier stays selectable.
+  - The built-in model is asked for the reply language when Chrome lists it (English, Spanish, French, German, Japanese); otherwise it is asked for English and the prompt still names the language.
+  - The default changed from "English" to `auto`. An existing saved value is kept. The cache key uses the resolved name, so nothing stale is reused.
+- Spec and docs: ENGINEERING.md 3.1, 4.3, REQ-PROV-7; README; HANDOFF (ranking confirmed with real models).
+- Verification: unit tests for tag naming, resolution, the built-in codes, and the requested output language; an end-to-end test that the default writes English and a chosen French writes French. Typecheck, lint, 366 unit tests, 47 end-to-end tests pass.
+- Notes: output in a language the built-in model does not list may come back in English.
+
+---
+
 ### docs/builtin-model-verified: record that the built-in model works
 
 - Branch: `docs/builtin-model-verified`, base `main`
