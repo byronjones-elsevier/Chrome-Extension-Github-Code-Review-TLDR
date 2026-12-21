@@ -1,4 +1,4 @@
-import { OUTPUT_JSON_SCHEMA, RANKED_OUTPUT_JSON_SCHEMA } from "../ai/schema";
+import { OUTPUT_JSON_SCHEMA, RANKED_OUTPUT_JSON_SCHEMA, synthesisSchemaFor } from "../ai/schema";
 import { BuiltinError, runBuiltin, type BuiltinApi } from "../shared/builtin-model";
 import type { LlmClient } from "./llm-client";
 
@@ -19,7 +19,12 @@ export function createBuiltinClient(
           {
             system: request.system,
             user: request.user,
-            schema: request.ranked === true ? RANKED_OUTPUT_JSON_SCHEMA : OUTPUT_JSON_SCHEMA,
+            schema:
+              request.synthesis !== undefined
+                ? synthesisSchemaFor(request.synthesis)
+                : request.ranked === true
+                  ? RANKED_OUTPUT_JSON_SCHEMA
+                  : OUTPUT_JSON_SCHEMA,
             timeoutMs,
             language,
             signal,

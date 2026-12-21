@@ -1,5 +1,10 @@
 import { sha256Hex } from "../core/hash";
-import { OUTPUT_JSON_SCHEMA, RANKED_OUTPUT_JSON_SCHEMA, SCHEMA_NAME } from "../ai/schema";
+import {
+  OUTPUT_JSON_SCHEMA,
+  RANKED_OUTPUT_JSON_SCHEMA,
+  SCHEMA_NAME,
+  synthesisSchemaFor,
+} from "../ai/schema";
 import { portMessageSchema, type PortMessage } from "../shared/messages";
 import { consentFor, dialogScope } from "../shared/consent";
 import { isBuiltin, originPattern } from "../shared/settings";
@@ -71,7 +76,12 @@ export async function runExplain(
           user: message.user,
           schema: {
             name: SCHEMA_NAME,
-            jsonSchema: message.ranked === true ? RANKED_OUTPUT_JSON_SCHEMA : OUTPUT_JSON_SCHEMA,
+            jsonSchema:
+              message.synthesis !== undefined
+                ? synthesisSchemaFor(message.synthesis)
+                : message.ranked === true
+                  ? RANKED_OUTPUT_JSON_SCHEMA
+                  : OUTPUT_JSON_SCHEMA,
           },
         },
         {

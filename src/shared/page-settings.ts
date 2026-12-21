@@ -10,7 +10,12 @@ import type { Settings } from "./settings";
 export interface PageSettings {
   filters: Filters;
   contextLines: number;
-  explain: { language: string; detail: "brief" | "standard"; rankByPriority: boolean };
+  explain: {
+    language: string;
+    detail: "brief" | "standard";
+    rankByPriority: boolean;
+    overview: boolean;
+  };
   limits: {
     concurrency: number;
     maxInputTokensPerRequest: number;
@@ -40,6 +45,7 @@ export function pageSettings(settings: Settings): PageSettings {
       language: settings.explain.language,
       detail: settings.explain.detail,
       rankByPriority: settings.explain.rankByPriority,
+      overview: settings.explain.overview,
     },
     limits: {
       concurrency: settings.limits.concurrency,
@@ -60,7 +66,7 @@ export function pageSettings(settings: Settings): PageSettings {
 export const DEFAULT_PAGE_SETTINGS: PageSettings = {
   filters: { ...DEFAULT_FILTERS },
   contextLines: DEFAULT_CONTEXT_LINES,
-  explain: { language: "auto", detail: "standard", rankByPriority: false },
+  explain: { language: "auto", detail: "standard", rankByPriority: false, overview: true },
   limits: {
     concurrency: 3,
     maxInputTokensPerRequest: 24_000,

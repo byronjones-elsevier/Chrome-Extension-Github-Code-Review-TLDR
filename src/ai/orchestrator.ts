@@ -6,6 +6,8 @@ import { sha256Hex } from "../core/hash";
 import { redactLines } from "../core/redact";
 import { MAX_DESCRIPTION_CHARS } from "../shared/constants";
 import {
+  buildSynthesisSystemPrompt,
+  buildSynthesisUserPrompt,
   buildSystemPrompt,
   buildUserPrompt,
   FRAGMENT_FIXED_CHARS,
@@ -14,7 +16,12 @@ import {
   PROMPT_VERSION,
   type PromptItem,
 } from "./prompt";
-import { parseExplanations, type ExplanationCategory } from "./schema";
+import {
+  parseExplanations,
+  parseSynthesis,
+  type ExplanationCategory,
+  type SynthesisMode,
+} from "./schema";
 
 const TRUNCATION_MARKER = "[... truncated ...]";
 /** Output tokens one explanation can take (summary, id, category, and JSON framing). */
@@ -34,7 +41,14 @@ const PROVIDER_WIDE = new Set([
 
 export type SectionState =
   | { kind: "pending" }
-  | { kind: "done"; summary: string; category: ExplanationCategory; priority?: number }
+  | {
+      kind: "done";
+      summary: string;
+      category: ExplanationCategory;
+      priority?: number;
+      /** Why the second pass gave this priority. */
+      reason?: string;
+    }
   | { kind: "failed"; message: string }
   | { kind: "skipped"; reason: "limit" | "excluded" };
 
@@ -57,7 +71,7 @@ export type ExplainReply =
 export interface ExplainDeps {
   /** Sends one request through the service worker. Never throws; a failure is a reply. */
   explain(
-    request: { system: string; user: string; ranked?: boolean },
+    request: { system: string; user: string; ranked?: boolean; synthesis?: SynthesisMode },
     signal: AbortSignal,
   ): Promise<ExplainReply>;
   cache: ExplainCache;
@@ -80,6 +94,8 @@ export interface ExplainConfig {
   concurrency: number;
   /** Ask the model to rate each section's review priority from 1 to 5. */
   rankByPriority: boolean;
+  /** Write a pull request overview, and re-rate the sections together when ranking, in a second request. */
+  overview: boolean;
   /** The pull request title, or undefined when it should not be sent. */
   title?: string | undefined;
   /** The pull request description, or undefined when it should not be sent. */
@@ -483,5 +499,144 @@ export interface ExplainController {
   /** Ends a "Send once" grant when the dialog closes. */
   endOnce(): void;
   run(plan: ExplainPlan, signal: AbortSignal, events: RunEvents): Promise<void>;
+  /** Whether a second request writes an overview (and re-rates the sections when ranking). */
+  overview: boolean;
+  /** The second pass over finished summaries; `cachedOnly` never sends a request. */
+  synthesize(
+    inputs: SynthesisInput[],
+    signal: AbortSignal,
+    cachedOnly: boolean,
+  ): Promise<SynthesisOutcome>;
   close(): void;
+}
+
+/** One finished section as the second pass sees it. `key` is the dialog's section key. */
+export interface SynthesisInput {
+  key: string;
+  path: string;
+  category: ExplanationCategory;
+  summary: string;
+  priority?: number | undefined;
+}
+
+export interface Synthesis {
+  overview: string;
+  /** New priority and reason by section key; a section the model skipped is absent. */
+  ratings: Map<string, { priority: number; reason: string }>;
+}
+
+export type SynthesisOutcome =
+  | { ok: true; value: Synthesis; cached: boolean }
+  | { ok: false; message: string; detail?: string; unavailable?: boolean };
+
+/**
+ * The second pass (REQ-AI-10): one request with the finished summaries, never the
+ * code, that writes the overview and, when ranking, rates every section against
+ * the others. The result is cached like an explanation, with the JSON in
+ * `summary`. A failure leaves the first-pass results as they are.
+ */
+export async function synthesize(
+  inputs: readonly SynthesisInput[],
+  config: ExplainConfig,
+  deps: ExplainDeps,
+  signal: AbortSignal,
+  cachedOnly = false,
+): Promise<SynthesisOutcome> {
+  if (inputs.length === 0) return { ok: false, message: "Nothing to summarize." };
+  const mode: SynthesisMode = config.rankByPriority ? "ranked" : "overview";
+  // Stable ids per position, so the model never sees or invents the dialog's keys.
+  const ids = inputs.map((_, index) => `s${index + 1}`);
+  const title = sentTitle(config);
+  const cacheKey = await sha256Hex(
+    [
+      config.providerId,
+      config.providerKind,
+      config.providerHost,
+      config.model,
+      PROMPT_VERSION,
+      CACHE_KEY_VERSION,
+      `synthesis:${mode}`,
+      config.language,
+      title ?? "",
+      ...inputs.map((item) =>
+        [item.path, item.category, item.priority ?? "", item.summary].join("\u0001"),
+      ),
+    ].join("\0"),
+  );
+  const toValue = (overview: string, list: { priority: number; reason: string }[]): Synthesis => ({
+    overview,
+    ratings: new Map(
+      list.flatMap((rating, index) => {
+        const key = inputs[index]?.key;
+        return key === undefined ? [] : [[key, rating] as const];
+      }),
+    ),
+  });
+  const hit = (await deps.cache.get([cacheKey]))[cacheKey];
+  if (hit !== undefined) {
+    try {
+      const stored = JSON.parse(hit.summary) as {
+        overview?: unknown;
+        ratings?: unknown;
+      };
+      if (
+        typeof stored.overview === "string" &&
+        Array.isArray(stored.ratings) &&
+        stored.ratings.length === inputs.length
+      ) {
+        const list = (stored.ratings as ({ priority: number; reason: string } | null)[]).map(
+          (rating) => rating ?? { priority: 0, reason: "" },
+        );
+        const value = toValue(stored.overview, list);
+        for (const [key, rating] of [...value.ratings]) {
+          if (rating.priority === 0) value.ratings.delete(key);
+        }
+        return { ok: true, value, cached: true };
+      }
+    } catch {
+      // A damaged entry is treated as a miss.
+    }
+  }
+  if (cachedOnly) return { ok: false, message: "No overview yet.", unavailable: true };
+
+  const reply = await deps.explain(
+    {
+      system: buildSynthesisSystemPrompt({ language: config.language, mode }),
+      user: buildSynthesisUserPrompt(
+        inputs.map((item, index) => ({
+          id: ids[index] ?? "",
+          path: item.path,
+          category: item.category,
+          priority: item.priority,
+          summary: item.summary,
+        })),
+        { title, language: config.language },
+      ),
+      synthesis: mode,
+    },
+    signal,
+  );
+  if (!reply.ok) {
+    return {
+      ok: false,
+      message: reply.error.message,
+      ...(reply.detail === undefined ? {} : { detail: reply.detail }),
+    };
+  }
+  const parsed = parseSynthesis(reply.result, ids, mode);
+  if (parsed === null) return { ok: false, message: "Overview unavailable." };
+  const list = ids.map((id) => parsed.ratings.get(id) ?? { priority: 0, reason: "" });
+  await deps.cache
+    .put({
+      [cacheKey]: {
+        summary: JSON.stringify({ overview: parsed.overview, ratings: list }),
+        category: "other",
+      },
+    })
+    .catch(() => undefined);
+  const value = toValue(parsed.overview, list);
+  for (const [key, rating] of [...value.ratings]) {
+    if (rating.priority === 0) value.ratings.delete(key);
+  }
+  return { ok: true, value, cached: false };
 }

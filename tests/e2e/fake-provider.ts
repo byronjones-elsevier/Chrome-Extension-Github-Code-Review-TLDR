@@ -56,7 +56,29 @@ export async function startFakeProvider(): Promise<FakeProvider> {
           ]),
         );
         const ranked = text.includes('"priority"');
-        if (text.includes("Reply with a JSON object")) {
+        const synthIds = [...text.matchAll(/Id: (s\d+)/g)].map((m) => m[1] ?? "");
+        if (synthIds.length > 0) {
+          // The second pass: an overview, and ratings that put the last section first.
+          const reply = {
+            overview: "Overview of the pull request: a small change.",
+            ...(text.includes('"sections"')
+              ? {
+                  sections: synthIds.map((id, index) => ({
+                    sectionId: id,
+                    priority: index === synthIds.length - 1 ? 5 : 1,
+                    reason: `Reason for ${id}.`,
+                  })),
+                }
+              : {}),
+          };
+          res.end(
+            JSON.stringify(
+              req.url === "/v1/messages"
+                ? { content: [{ type: "tool_use", input: reply }] }
+                : { choices: [{ message: { content: JSON.stringify(reply) } }] },
+            ),
+          );
+        } else if (text.includes("Reply with a JSON object")) {
           const reply = { status: "ok" };
           res.end(
             JSON.stringify(

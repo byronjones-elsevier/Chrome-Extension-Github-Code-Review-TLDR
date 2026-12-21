@@ -3,6 +3,7 @@ import {
   planExplanations,
   previewRequests,
   runPlan,
+  synthesize,
   type CachedExplanation,
   type ExplainConfig,
   type ExplainDeps,
@@ -43,6 +44,7 @@ const config: ExplainConfig = {
   language: "English",
   detail: "standard",
   rankByPriority: false,
+  overview: false,
   redactSecrets: true,
   excludeGlobs: ["**/.env"],
   maxSectionsPerRun: 200,
@@ -246,6 +248,167 @@ describe("request events", () => {
       new AbortController().signal,
     );
     expect(calls).toEqual(["start1", "end1", "start2", "end2"]);
+  });
+});
+
+describe("synthesize: the second pass (REQ-AI-10)", () => {
+  const inputs = [
+    { key: "k1", path: "a.ts", category: "logic" as const, summary: "Adds a check.", priority: 3 },
+    { key: "k2", path: "b.md", category: "docs" as const, summary: "Fixes wording.", priority: 4 },
+  ];
+  const modelReply = (value: unknown): ExplainDeps["explain"] =>
+    vi.fn(() => Promise.resolve<ExplainReply>({ ok: true, result: value }));
+
+  it("asks for the overview and ratings with summaries only, then caches the result", async () => {
+    const cache = memoryCache();
+    const explain = vi.fn(() =>
+      Promise.resolve<ExplainReply>({
+        ok: true,
+        result: {
+          overview: "Adds a check and fixes wording.",
+          sections: [
+            { sectionId: "s1", priority: 5, reason: "Touches a guard." },
+            { sectionId: "s2", priority: 1, reason: "Wording only." },
+          ],
+        },
+      }),
+    );
+    const ranked = { ...config, rankByPriority: true, overview: true };
+    const first = await synthesize(
+      inputs,
+      ranked,
+      { explain, cache },
+      new AbortController().signal,
+    );
+    expect(first).toMatchObject({ ok: true, cached: false });
+    if (!first.ok) return;
+    expect(first.value.overview).toBe("Adds a check and fixes wording.");
+    expect(first.value.ratings.get("k1")).toEqual({ priority: 5, reason: "Touches a guard." });
+    expect(first.value.ratings.get("k2")).toEqual({ priority: 1, reason: "Wording only." });
+    const request = (explain.mock.calls as unknown[][])[0]?.[0] as {
+      user: string;
+      system: string;
+      synthesis: string;
+    };
+    expect(request.synthesis).toBe("ranked");
+    expect(request.user).toContain("Summary: Adds a check.");
+    expect(request.user).toContain("First-pass priority: 3");
+    expect(request.user).not.toContain("Fix the thing\n+");
+    expect(request.system).toContain("English");
+
+    const again = await synthesize(
+      inputs,
+      ranked,
+      { explain, cache },
+      new AbortController().signal,
+    );
+    expect(again).toMatchObject({ ok: true, cached: true });
+    expect(explain).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks only for an overview when ranking is off, and ignores ratings it did not ask for", async () => {
+    const explain = vi.fn(() =>
+      Promise.resolve<ExplainReply>({
+        ok: true,
+        result: {
+          overview: "Small change.",
+          sections: [{ sectionId: "s1", priority: 5, reason: "x" }],
+        },
+      }),
+    );
+    const out = await synthesize(
+      inputs,
+      { ...config, overview: true },
+      { explain, cache: memoryCache() },
+      new AbortController().signal,
+    );
+    expect(((explain.mock.calls as unknown[][])[0]?.[0] as { synthesis: string }).synthesis).toBe(
+      "overview",
+    );
+    expect(out).toMatchObject({ ok: true });
+    expect(out.ok && out.value.ratings.size).toBe(0);
+  });
+
+  it("keeps the first-pass rating of a section the model skipped or rated badly", async () => {
+    const out = await synthesize(
+      inputs,
+      { ...config, rankByPriority: true, overview: true },
+      {
+        explain: modelReply({
+          overview: "Two changes.",
+          sections: [
+            { sectionId: "s1", priority: 9, reason: "out of range" },
+            { sectionId: "s2", priority: 2, reason: "Fine." },
+            { sectionId: "other", priority: 5, reason: "unknown id" },
+          ],
+        }),
+        cache: memoryCache(),
+      },
+      new AbortController().signal,
+    );
+    expect(out.ok && [...out.value.ratings.keys()]).toEqual(["k2"]);
+  });
+
+  it("reports a failure and does not cache it", async () => {
+    const cache = memoryCache();
+    const failing = await synthesize(
+      inputs,
+      { ...config, overview: true },
+      {
+        explain: () =>
+          Promise.resolve<ExplainReply>({
+            ok: false,
+            error: { code: "server", message: "down" },
+            detail: "HTTP 500",
+          }),
+        cache,
+      },
+      new AbortController().signal,
+    );
+    expect(failing).toEqual({ ok: false, message: "down", detail: "HTTP 500" });
+    const unusable = await synthesize(
+      inputs,
+      { ...config, overview: true },
+      { explain: modelReply({ nothing: true }), cache },
+      new AbortController().signal,
+    );
+    expect(unusable).toEqual({ ok: false, message: "Overview unavailable." });
+    expect(Object.keys(cache.store)).toHaveLength(0);
+  });
+
+  it("sends nothing when only the cache may be used", async () => {
+    const explain = vi.fn();
+    const out = await synthesize(
+      inputs,
+      { ...config, overview: true },
+      { explain, cache: memoryCache() },
+      new AbortController().signal,
+      true,
+    );
+    expect(out).toMatchObject({ ok: false, unavailable: true });
+    expect(explain).not.toHaveBeenCalled();
+  });
+
+  it("does not reuse an overview made for a different language or set of summaries", async () => {
+    const cache = memoryCache();
+    const explain = vi.fn(() =>
+      Promise.resolve<ExplainReply>({ ok: true, result: { overview: "Overview." } }),
+    );
+    const on = { ...config, overview: true };
+    await synthesize(inputs, on, { explain, cache }, new AbortController().signal);
+    await synthesize(
+      inputs,
+      { ...on, language: "French" },
+      { explain, cache },
+      new AbortController().signal,
+    );
+    await synthesize(
+      [{ ...inputs[0]!, summary: "Changed." }],
+      on,
+      { explain, cache },
+      new AbortController().signal,
+    );
+    expect(explain).toHaveBeenCalledTimes(3);
   });
 });
 

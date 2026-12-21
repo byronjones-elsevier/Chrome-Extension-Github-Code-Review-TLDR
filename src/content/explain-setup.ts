@@ -4,6 +4,7 @@ import {
   type ExplainController,
   pullContextOf,
   runPlan,
+  synthesize,
   type ExplainConfig,
   type ExplainDeps,
 } from "../ai/orchestrator";
@@ -39,6 +40,7 @@ export async function createExplainController(
     language: resolveLanguage(settings.explain.language),
     detail: settings.explain.detail,
     rankByPriority: settings.explain.rankByPriority,
+    overview: settings.explain.overview,
     redactSecrets: settings.privacy.redactSecrets,
     excludeGlobs: settings.privacy.excludeGlobs,
     maxSectionsPerRun: settings.limits.maxSectionsPerRun,
@@ -76,6 +78,9 @@ export async function createExplainController(
     requestTimeoutMs: settings.limits.requestTimeoutMs,
     plan: (sections, redacted) => planExplanations(sections, config, deps, redacted),
     run: (plan, signal, events) => runPlan(plan, config, deps, events, signal),
+    overview: settings.explain.overview,
+    synthesize: (inputs, signal, cachedOnly) =>
+      synthesize(inputs, config, deps, signal, cachedOnly),
     close: client.close,
   };
 }

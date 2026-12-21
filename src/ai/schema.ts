@@ -102,3 +102,82 @@ export function parseExplanations(
   }
   return { found, missing: requested.filter((id) => !found.has(id)) };
 }
+
+/** How the second pass is asked: an overview alone, or an overview with every section re-rated together. */
+export type SynthesisMode = "overview" | "ranked";
+
+export const synthesisRatingSchema = z.object({
+  sectionId: z.string(),
+  priority: z.number().int().min(1).max(5),
+  /** Why the section has that priority, in one sentence. */
+  reason: z.string().min(1).max(300),
+});
+
+const synthesisSchema = z.object({
+  overview: z.string().trim().min(1).max(1500),
+  sections: z.array(z.unknown()).optional().catch(undefined),
+});
+
+/** The schema of the second pass (REQ-AI-10): the overview, plus a rating for each section when ranking. */
+export const OVERVIEW_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: { overview: { type: "string" } },
+  required: ["overview"],
+  additionalProperties: false,
+};
+
+export const SYNTHESIS_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    overview: { type: "string" },
+    sections: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          sectionId: { type: "string" },
+          priority: { type: "integer", enum: [1, 2, 3, 4, 5] },
+          reason: { type: "string" },
+        },
+        required: ["sectionId", "priority", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["overview", "sections"],
+  additionalProperties: false,
+};
+
+export function synthesisSchemaFor(mode: SynthesisMode): Record<string, unknown> {
+  return mode === "ranked" ? SYNTHESIS_JSON_SCHEMA : OVERVIEW_JSON_SCHEMA;
+}
+
+export interface ParsedSynthesis {
+  overview: string;
+  /** Valid ratings for the requested ids; an id the model skipped keeps its first-pass rating. */
+  ratings: Map<string, { priority: number; reason: string }>;
+}
+
+/** Validates the reply of the second pass. Returns null when there is no usable overview. */
+export function parseSynthesis(
+  value: unknown,
+  requested: readonly string[],
+  mode: SynthesisMode,
+): ParsedSynthesis | null {
+  const head = synthesisSchema.safeParse(value);
+  if (!head.success) return null;
+  const ratings = new Map<string, { priority: number; reason: string }>();
+  if (mode === "ranked") {
+    for (const item of head.data.sections ?? []) {
+      const parsed = synthesisRatingSchema.safeParse(item);
+      if (!parsed.success || !requested.includes(parsed.data.sectionId)) continue;
+      if (!ratings.has(parsed.data.sectionId)) {
+        ratings.set(parsed.data.sectionId, {
+          priority: parsed.data.priority,
+          reason: parsed.data.reason,
+        });
+      }
+    }
+  }
+  return { overview: head.data.overview, ratings };
+}

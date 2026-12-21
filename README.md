@@ -59,16 +59,21 @@ icon on the extension's card. To roll back, load the previous release's zip.
    and a "Sort by review priority" button switches back to page order. The
    rating is the model's judgment, made per request, so treat it as a guide for
    where to look first, not a verdict.
-5. If explanations fail and the short message is not enough, turn on "Show
+5. After the sections are explained, one more request sends only their
+   summaries (not the code) and shows a short overview of the pull request
+   above the sections. With ranking on, it also re-rates all sections against
+   each other and shows "Why this priority" under each one. Turn it off with
+   "Write a pull request overview" in settings.
+6. If explanations fail and the short message is not enough, turn on "Show
    request and reply details for failed explanations" in settings. A failed
    request then adds a collapsed "Show request and response" panel to the
    dialog's activity log. It includes the code that was sent, as in the
    preview; the key is hidden. Test connection shows the same panel without
    the setting.
-6. With "Include the pull request description" on, open "Pull request context
+7. With "Include the pull request description" on, open "Pull request context
    sent with each request" in the dialog to see the title and description
    exactly as they are sent, or why there is none.
-7. The bar above the sections shows the latest status. Open "Activity log" below
+8. The bar above the sections shows the latest status. Open "Activity log" below
    it to scroll back through every status line and section error of the run.
 
 Keys stay on your device and are never exported. Nothing is sent anywhere

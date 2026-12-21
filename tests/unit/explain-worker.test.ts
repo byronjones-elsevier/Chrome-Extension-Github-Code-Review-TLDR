@@ -136,6 +136,30 @@ describe("runExplain: the worker enforces consent (REQ-SEC-1)", () => {
     expect(body.tool_choice).toEqual({ type: "tool", name: "report_explanations" });
   });
 
+  it("sends the overview or overview-and-ratings schema for the second pass", async () => {
+    const schemaFor = async (synthesis?: "overview" | "ranked") => {
+      const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {
+        void init;
+        return Promise.resolve(toolReply.clone());
+      });
+      await runExplain(
+        { ...message, ...(synthesis === undefined ? {} : { synthesis }) },
+        new AbortController().signal,
+        {
+          extensionId: "abc",
+          areas: await setup("allow"),
+          hasPermission: () => Promise.resolve(true),
+          fetchImpl,
+        },
+      );
+      const body = JSON.parse((fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string);
+      return Object.keys(body.tools[0].input_schema.properties);
+    };
+    expect(await schemaFor()).toEqual(["explanations"]);
+    expect(await schemaFor("overview")).toEqual(["overview"]);
+    expect(await schemaFor("ranked")).toEqual(["overview", "sections"]);
+  });
+
   it("returns the call and reply of a failure only when the owner turned details on", async () => {
     const failing = (): Promise<Response> =>
       Promise.resolve(new Response('{"error":"nope"}', { status: 400 }));
