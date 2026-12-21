@@ -6,6 +6,7 @@ import type { PullRoute } from "../shared/route";
 export async function requestDiff(route: PullRoute): Promise<DiffResponse> {
   const request: DiffRequest = {
     type: "diff",
+    forge: route.forge,
     owner: route.owner,
     repo: route.repo,
     number: route.number,

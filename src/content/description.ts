@@ -1,3 +1,4 @@
+import { forgeById } from "../shared/forges";
 import { MAX_DESCRIPTION_CHARS } from "../shared/constants";
 import type { PullRoute } from "../shared/route";
 
@@ -53,7 +54,9 @@ export async function readDescription(
   const here = descriptionFrom(document);
   if (here !== undefined) return here;
   try {
-    const response = await fetchImpl(`/${route.owner}/${route.repo}/pull/${route.number}`, {
+    const path = forgeById(route.forge)?.descriptionPath(route);
+    if (path === undefined) return undefined;
+    const response = await fetchImpl(path, {
       credentials: "same-origin",
       headers: { Accept: "text/html" },
     });

@@ -1,49 +1,36 @@
-export interface PullRoute {
-  owner: string;
-  repo: string;
-  number: number;
-  view: "conversation" | "files";
-}
+import { forgeByHost, forgeById } from "./forges";
+import type { PullRoute, RouteParts } from "./forges";
 
-const PULL_PATH =
-  /^\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9][0-9]*)(\/files|\/changes)?\/?$/;
+export type { ForgeId, PullRoute, RouteParts } from "./forges";
 
 /**
- * Recognizes the two pull request views the extension supports (REQ-PAGE-1).
- * GitHub's newer Files changed view uses `/changes` as well as `/files`.
- * Commit-range and per-commit views are non-goals, so they return null.
+ * Recognizes a pull request page of a supported site from its host and path
+ * (REQ-PAGE-1). The host defaults to GitHub's.
  */
-export function parsePullRoute(pathname: string): PullRoute | null {
-  const match = PULL_PATH.exec(pathname);
-  if (match === null) {
-    return null;
-  }
-  const [, owner, repo, number, files] = match;
-  if (owner === undefined || repo === undefined || number === undefined) {
-    return null;
-  }
-  return {
-    owner,
-    repo,
-    number: Number(number),
-    view: files === undefined ? "conversation" : "files",
-  };
+export function parsePullRoute(pathname: string, host = "github.com"): PullRoute | null {
+  return forgeByHost(host)?.parseRoute(pathname) ?? null;
 }
 
-/** Builds the only GitHub URL the extension fetches (REQ-PAGE-4). */
-export function diffUrl(route: Pick<PullRoute, "owner" | "repo" | "number">): string {
-  return `https://github.com/${route.owner}/${route.repo}/pull/${route.number}.diff`;
+/** Builds the only address the extension fetches for a diff (REQ-PAGE-4). */
+export function diffUrl(route: RouteParts): string {
+  const forge = forgeById(route.forge);
+  if (forge === undefined) throw new Error("unknown forge");
+  return forge.diffUrl(route);
 }
 
-const OWNER_OR_REPO = /^[A-Za-z0-9._-]+$/;
-
-/** True when the three parts could have come from `parsePullRoute`. */
-export function isValidRouteParts(owner: unknown, repo: unknown, number: unknown): boolean {
+/** True when the parts could have come from `parsePullRoute`. */
+export function isValidRouteParts(
+  forge: unknown,
+  owner: unknown,
+  repo: unknown,
+  number: unknown,
+): boolean {
+  const known = forgeById(forge);
   return (
+    known !== undefined &&
     typeof owner === "string" &&
     typeof repo === "string" &&
-    OWNER_OR_REPO.test(owner) &&
-    OWNER_OR_REPO.test(repo) &&
+    known.isValidProject(owner, repo) &&
     typeof number === "number" &&
     Number.isSafeInteger(number) &&
     number > 0

@@ -1,3 +1,4 @@
+import { isSupportedPageUrl } from "../shared/forges";
 import { sha256Hex } from "../core/hash";
 import {
   OUTPUT_JSON_SCHEMA,
@@ -122,7 +123,7 @@ export interface PortLike {
 export function attachLlmPort(port: PortLike, deps: ExplainWorkerDeps): void {
   if (port.name !== "llm") return;
   if (port.sender?.id !== deps.extensionId) return;
-  if (!(port.sender.url ?? "").startsWith("https://github.com/")) return;
+  if (!isSupportedPageUrl(port.sender.url)) return;
   const inFlight = new Map<string, AbortController>();
   port.onMessage.addListener((raw) => {
     const parsed = portMessageSchema.safeParse(raw);

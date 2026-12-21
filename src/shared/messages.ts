@@ -1,11 +1,12 @@
 import { z } from "zod";
 import type { ConsentState } from "./consent";
 import type { PageSettings } from "./page-settings";
-import { isValidRouteParts } from "./route";
+import { isValidRouteParts, type ForgeId } from "./route";
 import type { DiffError } from "./errors";
 
 export interface DiffRequest {
   type: "diff";
+  forge: ForgeId;
   owner: string;
   repo: string;
   number: number;
@@ -19,15 +20,17 @@ export function isDiffRequest(value: unknown): value is DiffRequest {
   const record = value as Record<string, unknown>;
   return (
     record["type"] === "diff" &&
-    isValidRouteParts(record["owner"], record["repo"], record["number"])
+    isValidRouteParts(record["forge"], record["owner"], record["repo"], record["number"])
   );
 }
 
 /** A random id the content script makes for one open dialog; the worker adds the sender's tab. */
 const dialogIdSchema = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
-const repoSchema = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+/** A consent id: `owner/repo` for GitHub, and a path of one or more segments (ENGINEERING.md D-20). */
+const CONSENT_ID = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/;
+const repoSchema = z.string().regex(CONSENT_ID);
 
-/** Messages from the content script (github.com), answered with no key material. */
+/** Messages from the content script on a supported site, answered with no key material. */
 export const pageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings") }),
   z.object({ type: z.literal("providers") }),
@@ -93,7 +96,7 @@ export const portMessageSchema = z.discriminatedUnion("type", [
     /** Fingerprint of the endpoint the owner approved; the worker refuses a changed one. */
     endpoint: z.string().regex(/^[0-9a-f]{64}$/),
     dialogId: dialogIdSchema,
-    repo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+    repo: repoSchema,
     system: z.string().max(20_000),
     user: z.string().max(2_000_000),
     schemaName: z.literal("report_explanations"),

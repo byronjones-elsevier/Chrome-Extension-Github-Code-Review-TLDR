@@ -1,3 +1,4 @@
+import { isSupportedPageUrl } from "../shared/forges";
 import { isDiffRequest, type DiffResponse } from "../shared/messages";
 import { fetchDiff } from "./diff-fetch";
 
@@ -19,7 +20,7 @@ export function handleMessage(
   fetcher: DiffFetcher = fetchDiff,
 ): Promise<DiffResponse> | null {
   if (!isDiffRequest(message)) return null;
-  if (sender.id !== extensionId || !(sender.url ?? "").startsWith("https://github.com/")) {
+  if (sender.id !== extensionId || !isSupportedPageUrl(sender.url)) {
     return null;
   }
   return fetcher(message);

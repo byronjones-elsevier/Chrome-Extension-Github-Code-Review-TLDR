@@ -1,3 +1,4 @@
+import { forgeById } from "../shared/forges";
 import { analyze } from "../core/analyze";
 import type { Section } from "../core/blocks";
 import { parseDiff } from "../core/diff-parse";
@@ -23,7 +24,7 @@ export async function loadFocusedDiff(route: PullRoute, signal: AbortSignal): Pr
     }
     const settings = await requestPageSettings();
     const analysis = await analyze(parsed, settings.contextLines, settings.filters);
-    const base = `https://github.com/${route.owner}/${route.repo}/pull/${route.number}/files`;
+    const base = forgeById(route.forge)?.filesUrl(route) ?? "";
     const hashes = new Map<string, string>();
     for (const section of analysis.allSections) {
       if (!hashes.has(section.filePath)) {

@@ -7,6 +7,22 @@ and are not recorded here.
 
 ---
 
+### refactor/forge-interface: a Forge interface, with GitHub as the only forge
+
+- Branch: `refactor/forge-interface`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T01:00:00Z
+- What it did:
+  - Milestone F1 of D-20. The site-specific parts that were spread over the page, loader, description reader, diff fetcher, and message checks (route parsing, the diff, files and description addresses, the sign-in path test, the consent id, and which pages the worker serves) are now one `Forge` per site in `src/shared/forges/`, and GitHub is the only one.
+  - A route now carries its `forge`, and the diff request names it; a request with a missing or unknown forge is ignored by the worker.
+  - The consent id stays `owner/repo` for GitHub, so saved decisions still apply, and the message check accepts ids of one or more segments, ready for nested GitLab projects.
+  - Behavior is unchanged.
+- Spec and docs: ENGINEERING.md D-20 (the F1 status).
+- Verification: unit tests for the registry, the addresses, the consent id, lookalike hosts, and the widened id check. Typecheck, lint, unit and e2e tests pass.
+- Notes: left for F2 because a second site is needed to shape them: the page anchors, the title and description readers, the nested owner paths, and the site-neutral names of the diff errors ("github_*").
+
+---
+
 ### docs/forge-support-design: design for GitLab and Bitbucket Cloud
 
 - Branch: `docs/forge-support-design`, base `main`

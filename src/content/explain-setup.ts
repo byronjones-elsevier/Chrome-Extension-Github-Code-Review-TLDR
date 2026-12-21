@@ -1,3 +1,4 @@
+import { forgeById } from "../shared/forges";
 import {
   planExplanations,
   previewRequests,
@@ -52,7 +53,7 @@ export async function createExplainController(
     title: settings.privacy.includePrTitle ? title : undefined,
     description: settings.privacy.includePrDescription ? await readDescription(route) : undefined,
   };
-  const repo = `${route.owner}/${route.repo}`;
+  const repo = forgeById(route.forge)?.consentId(route) ?? `${route.owner}/${route.repo}`;
   const client = builtin
     ? createBuiltinClient(settings.limits.requestTimeoutMs, undefined, builtinCode(config.language))
     : createLlmClient(active.id, active.endpoint, repo, dialogId);

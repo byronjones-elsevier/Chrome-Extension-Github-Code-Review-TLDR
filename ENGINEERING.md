@@ -1691,8 +1691,10 @@ Design:
 
 Milestones (one pull request each, after the owner answers the open questions):
 
-- F1: the `Forge` interface, nested paths, consent ids, and the settings and
-  messages widened, with GitHub as the only forge and no change in behavior.
+- F1 (built): the `Forge` interface for routes, addresses, the sign-in path, and
+  consent ids, with GitHub as the only forge and no change in behavior. The
+  page anchors, the title and description readers, nested owner paths, and
+  site-neutral diff error names move in F2, when a second site shapes them.
 - F2: GitLab (optional host permission, dynamic registration, route, diff,
   anchors, fake site, tests).
 - F3: Bitbucket Cloud, after the diff-access spike.
