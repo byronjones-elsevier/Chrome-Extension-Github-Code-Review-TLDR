@@ -7,6 +7,17 @@ and are not recorded here.
 
 ---
 
+### fix/language-reminder: keep small models writing in the chosen language
+
+- Branch: `fix/language-reminder`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T16:10:00Z
+- What it did:
+  - With Spanish chosen, only some explanations came back in Spanish. The system prompt now says to write every summary in the language even when the code or pull request text is in another, and each user message ends with `Reminder: write every summary in LANGUAGE.`
+  - `PROMPT_VERSION` is now "2", so explanations cached under the old prompt are not reused.
+- Spec and docs: ENGINEERING.md 4.3.
+- Verification: a unit test that the system prompt names the language and the request, and its preview, end with the reminder. Typecheck, lint, 361 unit tests, 46 end-to-end tests pass.
+- Notes: not re-run against the real models; please try Spanish again. If a small model still drifts, the next step is a language field in the output schema or a repair pass for replies in the wrong language.
 ### feat/language-choice: explain in the browser language, with a language selector
 
 - Branch: `feat/language-choice`, base `main`

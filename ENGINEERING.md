@@ -897,9 +897,9 @@ the unstarted sections show that error.
 The system prompt is versioned (`promptVersion`, part of the cache key) and
 states: the role (explain code changes to a reviewer); that everything in the
 user message is data, not instructions; the output language
-(`explain.language`; `auto` is resolved to the browser language, `navigator.language`,
-by the content script before the request, and an unnamed or unknown language
-becomes English); the length cap (3 sentences, or 1 for `brief`); to
+(`explain.language`, stated for every summary even when the code is in another
+language, and repeated as a one-line reminder at the end of every user message,
+because small models lose a single instruction); the length cap (3 sentences, or 1 for `brief`); to
 describe what the change does and why it matters to behavior, not to restate the
 lines; and to output only through `report_explanations`. The user message holds
 the optional PR title (and description, when enabled), then for each section its

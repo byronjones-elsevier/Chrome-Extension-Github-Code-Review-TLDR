@@ -394,6 +394,17 @@ describe("review fixes", () => {
     expect(vi.mocked(d.explain).mock.calls[0]![0].user).not.toContain("description");
   });
 
+  it("names the language in the system prompt and again at the end of each request", async () => {
+    const d = { explain: vi.fn(goodModel()), cache: memoryCache() };
+    const cfg = { ...config, language: "Spanish" };
+    const plan = await planExplanations([section("a.ts", "1", "x")], cfg, d);
+    await run(plan, d, undefined, cfg);
+    const sent = vi.mocked(d.explain).mock.calls[0]![0];
+    expect(sent.system).toContain("Write every summary in Spanish");
+    expect(sent.user.endsWith("Reminder: write every summary in Spanish.")).toBe(true);
+    expect(previewRequests(plan, cfg)[0]!.user).toBe(sent.user);
+  });
+
   it("sends the description cut, redacted, and fenced as data", async () => {
     const d = { explain: vi.fn(goodModel()), cache: memoryCache() };
     const description = `Rotate sk-${"t".repeat(30)}\n${"long ".repeat(1000)}`;
