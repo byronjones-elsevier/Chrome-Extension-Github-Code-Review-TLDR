@@ -1,6 +1,13 @@
 /** Bump when the system prompt or its format changes; it is part of the cache key. */
 export const PROMPT_VERSION = "1";
 
+/**
+ * Bump when what goes into the cache key changes. It is always part of the key,
+ * so older entries, made under a different rule, are never found again. "2" added
+ * the sent title and description to the key.
+ */
+export const CACHE_KEY_VERSION = "2";
+
 export interface PromptOptions {
   language: string;
   detail: "brief" | "standard";

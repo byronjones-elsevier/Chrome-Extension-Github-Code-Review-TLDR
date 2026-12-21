@@ -293,7 +293,8 @@ settings. Precedence when several match is given in section 5.4.
   through worker messages and learns only whether a key exists. If the browser
   cannot apply the access restriction, the worker refuses persistent keys
   (fail closed); session keys remain allowed. Key writes are serialized and write the new copy
-  before removing the old one. Importing settings drops keys whose provider was
+  before removing the old one. `cacheKeyVersion` is always in the key and is bumped whenever the
+key's rule changes, so entries made under an older rule are never found again. Importing settings drops keys whose provider was
   removed or now points at a different origin. Keys MUST NOT appear in messages to content scripts, logs,
   errors, exports, or the DOM. The options page shows only a masked value and
   supports replace and delete.
@@ -684,7 +685,7 @@ IndexedDB database `focused-diff-cache`, store `explanations`, held by the
 service worker in the extension's own origin (so the options page can clear it
 and page scripts cannot read it; the content script reaches it through the
 `cacheGet` and `cachePut` messages), key
-`sha256(providerId | providerKind | providerHost | model | promptVersion | explainLanguage | detail | path | sent text | title:<sent title> | description:<sent description>)`,
+`sha256(providerId | providerKind | providerHost | model | promptVersion | cacheKeyVersion | explainLanguage | detail | path | sent text | title:<sent title> | description:<sent description>)`,
 where sent text is the redacted, possibly truncated text of the section, and the
 title and description parts are present only when they are sent, as they are sent
 (redacted, and the description cut). They are in the key because both go into the
@@ -1261,6 +1262,15 @@ browser profile (`tests/e2e/package.spec.ts`). Third-party actions are pinned by
 `contents: read`, stale runs are cancelled, and the job has a timeout. Dependabot
 proposes weekly npm and action updates. `artifacts/` (zip, checksum, SBOM) is
 uploaded as a build artifact.
+
+The workflow `.github/workflows/codeql.yml` runs GitHub's CodeQL static analysis
+on the TypeScript source (`javascript-typescript`, no build, the
+`security-extended` queries). It follows the same `AUTO_CI` rule as CI: by hand
+always, and on push, pull request, and a weekly schedule when `AUTO_CI` is
+`true`. Its actions are pinned by commit SHA, and only its job holds
+`security-events: write`, to upload alerts to the repository's code scanning.
+Code scanning must be enabled for the upload to succeed; a private repository
+needs GitHub Code Security.
 
 The workflow `.github/workflows/release.yml` runs when a tag `vMAJOR.MINOR.PATCH`
 is pushed, or by hand for an existing tag. It checks that the tag equals the

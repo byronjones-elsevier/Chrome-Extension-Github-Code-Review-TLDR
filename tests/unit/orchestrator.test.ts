@@ -9,6 +9,8 @@ import {
   type ExplainReply,
   type SectionState,
 } from "../../src/ai/orchestrator";
+import { sha256Hex } from "../../src/core/hash";
+import { PROMPT_VERSION } from "../../src/ai/prompt";
 import { MAX_DESCRIPTION_CHARS } from "../../src/shared/constants";
 import { buildUserPrompt } from "../../src/ai/prompt";
 import { parseExplanations } from "../../src/ai/schema";
@@ -423,7 +425,7 @@ describe("review fixes", () => {
     const d = { explain: vi.fn(goodModel()), cache };
     const s = section("a.ts", "1", "x");
     const titled = { ...config, title: "Fix pricing" };
-    await run(await planExplanations([s], titled, d), d);
+    await run(await planExplanations([s], titled, d), d, undefined, titled);
 
     const again = await planExplanations([s], titled, d);
     expect(again.states.get(s.key)).toMatchObject({ kind: "done" });
@@ -431,12 +433,38 @@ describe("review fixes", () => {
     // A changed title, a title removed, or a title moved into the description is a miss.
     for (const other of [
       { ...config, title: "Fix pricing and tax" },
-      config,
-      { ...config, description: "Fix pricing" },
+      { ...config, title: undefined },
+      { ...config, title: undefined, description: "Fix pricing" },
     ]) {
       const plan = await planExplanations([s], other, d);
       expect(plan.states.get(s.key)).toMatchObject({ kind: "pending" });
     }
+  });
+
+  it("never reuses an entry made under the key rule before the title was in it", async () => {
+    const cache = memoryCache();
+    const d = { explain: vi.fn(goodModel()), cache };
+    const s = section("a.ts", "1", "x");
+    const noContext = { ...config, title: undefined };
+    const item = (await planExplanations([s], noContext, d)).batches[0]!.items[0]!;
+    // The key as it was built before: no version, and no title or description parts.
+    const oldKey = await sha256Hex(
+      [
+        config.providerId,
+        config.providerKind,
+        config.providerHost,
+        config.model,
+        PROMPT_VERSION,
+        config.language,
+        config.detail,
+        item.path,
+        item.diff,
+      ].join("\0"),
+    );
+    expect(item.cacheKey).not.toBe(oldKey);
+    cache.store[oldKey] = { summary: "made for an old title", category: "logic" };
+    const plan = await planExplanations([s], noContext, d);
+    expect(plan.states.get(s.key)).toMatchObject({ kind: "pending" });
   });
 
   it("caps sections per request by the output budget", async () => {
