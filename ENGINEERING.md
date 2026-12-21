@@ -285,7 +285,8 @@ settings. Precedence when several match is given in section 5.4.
   through worker messages and learns only whether a key exists. If the browser
   cannot apply the access restriction, the worker refuses persistent keys
   (fail closed); session keys remain allowed. Key writes are serialized and write the new copy
-  before removing the old one. Importing settings drops keys whose provider was
+  before removing the old one. `cacheKeyVersion` is always in the key and is bumped whenever the
+key's rule changes, so entries made under an older rule are never found again. Importing settings drops keys whose provider was
   removed or now points at a different origin. Keys MUST NOT appear in messages to content scripts, logs,
   errors, exports, or the DOM. The options page shows only a masked value and
   supports replace and delete.
@@ -662,7 +663,7 @@ IndexedDB database `focused-diff-cache`, store `explanations`, held by the
 service worker in the extension's own origin (so the options page can clear it
 and page scripts cannot read it; the content script reaches it through the
 `cacheGet` and `cachePut` messages), key
-`sha256(providerId | providerKind | providerHost | model | promptVersion | explainLanguage | detail | path | sent text | title:<sent title> | description:<sent description>)`,
+`sha256(providerId | providerKind | providerHost | model | promptVersion | cacheKeyVersion | explainLanguage | detail | path | sent text | title:<sent title> | description:<sent description>)`,
 where sent text is the redacted, possibly truncated text of the section, and the
 title and description parts are present only when they are sent, as they are sent
 (redacted, and the description cut). They are in the key because both go into the
