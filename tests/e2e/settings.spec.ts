@@ -779,3 +779,23 @@ test("explains why the built-in model cannot be used on an unsupported device (R
   await item.getByRole("button", { name: /Test connection/ }).click();
   await expect(item.locator(".result")).toContainText("cannot run the built-in model");
 });
+
+test("explains in the browser language by default and in the chosen language otherwise", async () => {
+  await signIn();
+  const options = await allowSending();
+  const select = options.getByLabel("Explanation language");
+  await expect(select).toHaveValue("auto");
+  await expect(select.locator("option").first()).toHaveText(/^Browser language \(.+\)$/);
+
+  const first = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(first.locator(".explainbar")).toContainText("Explanations finished.");
+  expect(provider.requests.at(-1)?.body).toMatch(/Write in English/);
+
+  await select.selectOption("French");
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+  provider.requests.length = 0;
+  const second = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(second.locator(".explainbar")).toContainText("Explanations finished.");
+  expect(provider.requests.at(-1)?.body).toMatch(/Write in French/);
+});

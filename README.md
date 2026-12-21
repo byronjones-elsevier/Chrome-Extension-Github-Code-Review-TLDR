@@ -45,7 +45,8 @@ icon on the extension's card. To roll back, load the previous release's zip.
    an OpenAI-compatible endpoint), and save. Chrome asks you to allow that one
    address. Use "Test connection" to check the key. Or choose "Add Chrome
    built-in model" to use the model inside Chrome: nothing is sent anywhere
-   and no key is needed (see below).
+   and no key is needed (see below). Explanations are written in your browser's
+   language unless you pick another under "Explanation language" in settings.
 3. Under the default Privacy setting the dialog asks before sending code from a
    repository: "Send once" (this dialog only), "Always for this repo", or
    "Cancel", with a preview of the exact payload. Secrets are redacted and
@@ -73,8 +74,10 @@ Chrome 138 or later can run a small model itself (the Prompt API). In settings
 choose **Add Chrome built-in model**, then **Test connection**: Chrome downloads
 the model once (about 22 GB of free disk space is needed, plus a supported GPU
 or 16 GB of RAM) and shows progress. Code never leaves the device, so there is no
-permission, key, or consent prompt. Explanations are in English and run one
-request at a time, so large pull requests are slow. If Chrome has not
+permission, key, or consent prompt. Explanations run one
+request at a time, so large pull requests are slow. Explanations follow the
+language setting, but Chrome lists only English, Spanish, French, German, and
+Japanese for this model; other languages may come back in English. If Chrome has not
 downloaded the model, explaining stops with a message to run Test connection.
 It has been verified in Chrome end to end: the model downloads from Test
 connection and a pull request is explained. A small model can give plainer

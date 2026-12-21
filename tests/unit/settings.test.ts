@@ -41,7 +41,7 @@ describe("defaults match the spec (REQ-CFG-4)", () => {
     ["includePrDescription", "default false", DEFAULT_SETTINGS.privacy.includePrDescription, false],
     ["confirmAboveTokens", "default 50000", DEFAULT_SETTINGS.privacy.confirmAboveTokens, 50000],
     ["contextLines", "default 3, range 0..10", DEFAULT_SETTINGS.diff.contextLines, 3],
-    ["language", 'default "English"', DEFAULT_SETTINGS.explain.language, "English"],
+    ["language", 'default "auto"', DEFAULT_SETTINGS.explain.language, "auto"],
     ["detail", 'default "standard"', DEFAULT_SETTINGS.explain.detail, "standard"],
     ["concurrency", "default 3, range 1..8", DEFAULT_SETTINGS.limits.concurrency, 3],
     [

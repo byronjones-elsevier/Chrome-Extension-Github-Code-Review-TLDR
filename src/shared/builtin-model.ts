@@ -37,11 +37,14 @@ export function builtinApi(scope: object = globalThis): BuiltinApi | undefined {
     : undefined;
 }
 
-// The docs list English, Japanese, Spanish, German, and French. Output is requested in English.
-const IO = {
-  expectedInputs: [{ type: "text" as const, languages: ["en"] }],
-  expectedOutputs: [{ type: "text" as const, languages: ["en"] }],
-};
+// The docs list English, Japanese, Spanish, German, and French. The prompt and diff are in
+// English, so input stays "en"; only the reply language varies.
+function io(language: string): Pick<BuiltinCreateOptions, "expectedInputs" | "expectedOutputs"> {
+  return {
+    expectedInputs: [{ type: "text", languages: ["en"] }],
+    expectedOutputs: [{ type: "text", languages: [language] }],
+  };
+}
 
 export type BuiltinFailureCode =
   "unavailable" | "needs_download" | "timeout" | "cancelled" | "bad_request" | "bad_output";
@@ -96,6 +99,8 @@ export interface BuiltinRequest {
   user: string;
   schema: unknown;
   timeoutMs: number;
+  /** Reply language code: en, es, fr, de, or ja. Default "en". */
+  language?: string;
   signal?: AbortSignal;
 }
 
@@ -123,10 +128,10 @@ export async function runBuiltin(
   const signal = AbortSignal.any([timeout.signal, ...(request.signal ? [request.signal] : [])]);
   let session: BuiltinSession | undefined;
   try {
-    const problem = availabilityError(await api.availability(IO));
+    const problem = availabilityError(await api.availability(io(request.language ?? "en")));
     if (problem !== null) throw problem;
     session = await api.create({
-      ...IO,
+      ...io(request.language ?? "en"),
       initialPrompts: [{ role: "system", content: request.system }],
       signal,
     });
@@ -163,10 +168,10 @@ export async function prepareBuiltin(
       "This Chrome does not offer the built-in model (it needs Chrome 138 or later).",
     );
   }
-  const status = await api.availability(IO);
+  const status = await api.availability(io("en"));
   if (status === "unavailable") throw availabilityError(status);
   const session = await api.create({
-    ...IO,
+    ...io("en"),
     monitor(monitor) {
       monitor.addEventListener("downloadprogress", (event) => {
         const loaded = (event as Event & { loaded?: number }).loaded;

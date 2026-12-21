@@ -11,6 +11,7 @@ import type { PullRoute } from "../shared/route";
 import { readDescription } from "./description";
 import { cacheClient } from "./cache-client";
 import { endConsent, requestConsent, sendConsent } from "./consent-client";
+import { builtinCode, resolveLanguage } from "../shared/languages";
 import { createBuiltinClient } from "./builtin-client";
 import { createLlmClient } from "./llm-client";
 import { requestProviders } from "./providers-client";
@@ -35,7 +36,7 @@ export async function createExplainController(
     providerHost: active.host,
     model: active.model,
     maxOutputTokens: active.maxOutputTokens,
-    language: settings.explain.language,
+    language: resolveLanguage(settings.explain.language),
     detail: settings.explain.detail,
     rankByPriority: settings.explain.rankByPriority,
     redactSecrets: settings.privacy.redactSecrets,
@@ -49,7 +50,7 @@ export async function createExplainController(
   };
   const repo = `${route.owner}/${route.repo}`;
   const client = builtin
-    ? createBuiltinClient(settings.limits.requestTimeoutMs)
+    ? createBuiltinClient(settings.limits.requestTimeoutMs, undefined, builtinCode(config.language))
     : createLlmClient(active.id, active.endpoint, repo, dialogId);
   const deps: ExplainDeps = { explain: client.explain, cache: cacheClient };
   return {
