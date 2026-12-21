@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### docs/release-v020: record the v0.2.0 release and the README screenshot
+
+- Branch: `docs/release-v020`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T17:30:00Z
+- What it did:
+  - The owner pushed the `v0.2.0` tag. The release workflow's build and publish jobs both passed and published the zip, its SHA-256 file, and the SBOM.
+  - The published zip was downloaded and checked: the checksum matches, and the manifest reads version 0.2.0 with Chrome 120 as the minimum and only the `storage` permission plus the two GitHub hosts.
+  - The owner added a screenshot to the README. A blank line was missing before the next heading, which failed markdownlint (MD022); it is fixed.
+- Spec and docs: README; HANDOFF.
+- Verification: markdownlint and Prettier pass.
+- Notes: the downloaded zip has not been loaded unpacked by the owner. The screenshot shows this repository's own pull request, with no other private code.
+
+---
+
 ### release/v0.2.0: prepare version 0.2.0
 
 - Branch: `release/v0.2.0`, base `main`
