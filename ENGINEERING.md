@@ -225,7 +225,8 @@ settings. Precedence when several match is given in section 5.4.
   time. A request MUST NOT start a model download: it fails with "not on this
   device yet" when the model is `downloadable` or `downloading`. "Test
   connection" on this provider checks availability and, from the user's click,
-  downloads the model with progress. Output is requested in English.
+  downloads the model with progress. Output is requested in English. The
+  content-script route was verified in Chrome by the owner (2026-12-21).
 
 ### 2.6 Dialog UI (REQ-UI)
 
