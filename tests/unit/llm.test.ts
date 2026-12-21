@@ -306,6 +306,56 @@ describe("callProvider (section 8 error mapping)", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
+  it("renames max_tokens and drops temperature when a newer model refuses them, then remembers", async () => {
+    const good = { choices: [{ message: { content: '{"ok":true}' } }] };
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        reply(400, {
+          error: {
+            message:
+              "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        reply(400, {
+          error: {
+            message:
+              "Unsupported value: 'temperature' does not support 0.2 with this model. Only the default (1) value is supported.",
+          },
+        }),
+      )
+      .mockResolvedValue(reply(200, good));
+    const options = { timeoutMs: 1000, fetchImpl };
+    const bodyOf = (n: number): Record<string, unknown> =>
+      JSON.parse((fetchImpl.mock.calls[n]?.[1] as RequestInit).body as string);
+    const first = await callProvider(openai, "k", { system: "", user: "", schema }, options);
+    expect(first).toMatchObject({ ok: true, value: { ok: true } });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(bodyOf(0)).toMatchObject({ max_tokens: openai.maxOutputTokens });
+    expect(bodyOf(1)).toMatchObject({ max_completion_tokens: openai.maxOutputTokens });
+    expect(bodyOf(1)["max_tokens"]).toBeUndefined();
+    expect(bodyOf(2)["temperature"]).toBeUndefined();
+    expect(bodyOf(2)).toMatchObject({ max_completion_tokens: openai.maxOutputTokens });
+    await callProvider(openai, "k", { system: "", user: "", schema }, options);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(bodyOf(3)["max_tokens"]).toBeUndefined();
+    expect(bodyOf(3)["temperature"]).toBeUndefined();
+  });
+
+  it("does not loop when a 400 names neither the format nor a tweakable parameter", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(reply(400, { error: { message: "bad model" } }));
+    const result = await callProvider(
+      openai,
+      "k",
+      { system: "", user: "", schema },
+      { timeoutMs: 1000, fetchImpl },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "bad_request" } });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts JSON wrapped in a code fence or after a think block", async () => {
     const wrapped = (content: string): Response =>
       reply(200, { choices: [{ message: { content } }] });

@@ -39,20 +39,36 @@ const formatMemory = new Map<string, "json_object" | "prompt">();
 /** Forgets the remembered step for one provider so the next request starts at `json_schema`. */
 export function forgetFormat(providerId: string): void {
   formatMemory.delete(providerId);
+  paramMemory.delete(providerId);
 }
 
 export function resetJsonObjectMemory(): void {
   formatMemory.clear();
+  paramMemory.clear();
 }
 
-async function rejectsResponseFormat(response: Response): Promise<boolean> {
-  if (response.status !== 400 && response.status !== 422) return false;
+async function rejectionText(response: Response): Promise<string> {
+  if (response.status !== 400 && response.status !== 422) return "";
   // A read that fails because of a timeout or cancel propagates to the caller's abort-aware catch.
-  const text = (await response.text()).toLowerCase();
+  return (await response.text()).toLowerCase();
+}
+
+function namesResponseFormat(text: string): boolean {
   return ["response_format", "json_schema", "json_object", "response format"].some((word) =>
     text.includes(word),
   );
 }
+
+/**
+ * Newer OpenAI models refuse `max_tokens` (they want `max_completion_tokens`) and
+ * reasoning models refuse a `temperature`. Each is dropped or renamed once, and
+ * remembered for the session, the way the response format is.
+ */
+interface ParamTweaks {
+  completionTokens?: boolean;
+  omitTemperature?: boolean;
+}
+const paramMemory = new Map<string, ParamTweaks>();
 
 /**
  * Some providers answer "out of credit" with the same status as a rate limit
@@ -125,17 +141,22 @@ export async function callProvider(
       request.schema === undefined
         ? "json_schema"
         : (formatMemory.get(provider.id) ?? "json_schema");
-    let current = withFormat(request, level);
+    const tweaks: ParamTweaks = { ...paramMemory.get(provider.id) };
+    let current: LlmRequest = { ...withFormat(request, level), ...tweaks };
     let response = await send(current);
-    while (
-      provider.kind === "openai-compatible" &&
-      request.schema !== undefined &&
-      level !== "prompt" &&
-      (await rejectsResponseFormat(response.clone()))
-    ) {
-      level = level === "json_schema" ? "json_object" : "prompt";
-      formatMemory.set(provider.id, level);
-      current = withFormat(request, level);
+    while (provider.kind === "openai-compatible") {
+      const text = await rejectionText(response.clone());
+      if (text === "") break;
+      if (request.schema !== undefined && level !== "prompt" && namesResponseFormat(text)) {
+        level = level === "json_schema" ? "json_object" : "prompt";
+        formatMemory.set(provider.id, level);
+      } else if (tweaks.completionTokens !== true && text.includes("max_tokens")) {
+        tweaks.completionTokens = true;
+      } else if (tweaks.omitTemperature !== true && text.includes("temperature")) {
+        tweaks.omitTemperature = true;
+      } else break;
+      paramMemory.set(provider.id, { ...tweaks });
+      current = { ...withFormat(request, level), ...tweaks };
       response = await send(current);
     }
     if (!response.ok) {

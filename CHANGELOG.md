@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### fix/openai-new-model-params: support newer OpenAI models
+
+- Branch: `fix/openai-new-model-params`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T19:30:00Z
+- What it did:
+  - With credit added, Test connection against OpenAI using the model `gpt-6-luna` failed with a 400 ("check the model name and base URL") while `gpt-4o-mini` worked. Newer models refuse `max_tokens` and a non-default `temperature`, which the extension always sent.
+  - The OpenAI-compatible adapter now retries a 400 or 422 that names `max_tokens` with `max_completion_tokens`, and one that names `temperature` without it. Each step is taken once and remembered per provider for the session, like the response format.
+  - A 400 that names neither is not retried.
+- Spec and docs: ENGINEERING.md section 3.6.
+- Verification: unit tests for both retries and the memory, and for a 400 that is not retried. Typecheck, lint, and unit tests pass.
+- Notes: not confirmed against `gpt-6-luna` itself. Reasoning models count hidden reasoning tokens against the output limit, so a small "max output tokens" can still end in "Explanation unavailable"; raise it in the provider settings if that appears.
+
+---
+
 ### fix/quota-error: tell "out of credit" apart from a rate limit
 
 - Branch: `fix/quota-error`, base `main`

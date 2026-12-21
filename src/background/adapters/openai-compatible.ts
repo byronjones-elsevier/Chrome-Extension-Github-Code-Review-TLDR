@@ -46,13 +46,14 @@ export const openAiAdapter: Adapter = {
         : request.system;
     const body: Record<string, unknown> = {
       model: provider.model,
-      max_tokens: provider.maxOutputTokens,
-      temperature: provider.temperature,
       messages: [
         { role: "system", content: system },
         { role: "user", content: request.user },
       ],
     };
+    body[request.completionTokens === true ? "max_completion_tokens" : "max_tokens"] =
+      provider.maxOutputTokens;
+    if (request.omitTemperature !== true) body["temperature"] = provider.temperature;
     if (request.schema !== undefined && !promptOnly) {
       body["response_format"] = jsonMode
         ? { type: "json_object" }
