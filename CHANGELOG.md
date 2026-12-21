@@ -18,6 +18,9 @@ and are not recorded here.
 - Spec and docs: ENGINEERING.md 4.3.
 - Verification: a unit test that the system prompt names the language and the request, and its preview, end with the reminder. Typecheck, lint, 361 unit tests, 46 end-to-end tests pass.
 - Notes: not re-run against the real models; please try Spanish again. If a small model still drifts, the next step is a language field in the output schema or a repair pass for replies in the wrong language.
+
+---
+
 ### feat/language-choice: explain in the browser language, with a language selector
 
 - Branch: `feat/language-choice`, base `main`
