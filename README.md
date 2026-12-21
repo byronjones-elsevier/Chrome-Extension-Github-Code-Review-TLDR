@@ -5,7 +5,7 @@ only materially relevant changes (formatting, comment-only, import reordering,
 and pure moves or renames are hidden but one click away) and adds an
 AI-generated explanation to each remaining section, in a dialog on the PR page.
 
-Status: milestones M0 to M6 are built: focused diff, provider settings, AI explanations, consent and redaction, and packaging. Account sign-in (OIDC) is not built; see `HANDOFF.md`.
+Status: milestones M0 to M6 are built: focused diff, provider settings, AI explanations, consent and redaction, and packaging. Account sign-in (OIDC, "Sign in with Claude or ChatGPT") is not built and is not on the roadmap: the vendors offer extensions no such sign-in (decision D-19 in `ENGINEERING.md`), so you supply an API key, or use the Chrome built-in model or a local server with no key.
 
 ![Chrome Extension Github Review TLDR Screenshot](assets/Chrome-Extension-Github-Review-TLDR_Screenshot_Rounded.png)
 
@@ -22,6 +22,7 @@ Status: milestones M0 to M6 are built: focused diff, provider settings, AI expla
 
 - [`ENGINEERING.md`](ENGINEERING.md): specification.
 - [`HANDOFF.md`](HANDOFF.md): outstanding work.
+- [`docs/real-provider-checklist.md`](docs/real-provider-checklist.md): test steps for a real Anthropic or OpenAI key.
 - [`CHANGELOG.md`](CHANGELOG.md): history.
 - [`AGENTS.md`](AGENTS.md): guidance for AI agents.
 

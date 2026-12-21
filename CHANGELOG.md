@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### docs/real-provider-checklist: real-provider test steps, and OIDC off the roadmap
+
+- Branch: `docs/real-provider-checklist`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T18:00:00Z
+- What it did:
+  - A new `docs/real-provider-checklist.md` gives the steps to run H-4 and H-15 on the owner's other computer with a personal account: Anthropic and OpenAI Test connection, explanations, cache, ranking, and language, with the expected messages and a results table.
+  - The README, HANDOFF, and ENGINEERING.md D-19 now say plainly that account sign-in (OIDC) is not on the roadmap and name what would reopen it.
+- Spec and docs: README; HANDOFF; ENGINEERING.md D-19; the new checklist.
+- Verification: markdownlint and Prettier pass.
+- Notes: the checklist has not been run.
+
+---
+
 ### docs/release-v020: record the v0.2.0 release and the README screenshot
 
 - Branch: `docs/release-v020`, base `main`
