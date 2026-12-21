@@ -47,10 +47,15 @@ icon on the extension's card. To roll back, load the previous release's zip.
    repository: "Send once" (this dialog only), "Always for this repo", or
    "Cancel", with a preview of the exact payload. Secrets are redacted and
    excluded paths are never sent.
-4. With "Include the pull request description" on, open "Pull request context
+4. Turn on "Rank sections by review priority" in settings to have the AI rate
+   each section from 1 to 5. The dialog then lists the highest priority first,
+   and a "Sort by review priority" button switches back to page order. The
+   rating is the model's judgment, made per request, so treat it as a guide for
+   where to look first, not a verdict.
+5. With "Include the pull request description" on, open "Pull request context
    sent with each request" in the dialog to see the title and description
    exactly as they are sent, or why there is none.
-5. The bar above the sections shows the latest status. Open "Activity log" below
+6. The bar above the sections shows the latest status. Open "Activity log" below
    it to scroll back through every status line and section error of the run.
 
 Keys stay on your device and are never exported. Nothing is sent anywhere

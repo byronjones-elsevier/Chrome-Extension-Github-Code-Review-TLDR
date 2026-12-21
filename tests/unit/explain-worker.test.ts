@@ -135,6 +135,28 @@ describe("runExplain: the worker enforces consent (REQ-SEC-1)", () => {
     expect(body.tool_choice).toEqual({ type: "tool", name: "report_explanations" });
   });
 
+  it("sends the ranking schema, with a required priority, only when the page asks for ranking", async () => {
+    const send = async (ranked: boolean): Promise<string> => {
+      const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {
+        void init;
+        return Promise.resolve(toolReply.clone());
+      });
+      await runExplain(
+        { ...message, ...(ranked ? { ranked: true } : {}) },
+        new AbortController().signal,
+        {
+          extensionId: "abc",
+          areas: await setup("allow"),
+          hasPermission: () => Promise.resolve(true),
+          fetchImpl,
+        },
+      );
+      return (fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string;
+    };
+    expect(await send(false)).not.toContain('"priority"');
+    expect(await send(true)).toContain('"priority"');
+  });
+
   it("refuses an origin that is not granted, an unknown provider, and an oversized prompt", async () => {
     const base = { extensionId: "abc", areas: await setup("allow"), fetchImpl: vi.fn() };
     expect(

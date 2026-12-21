@@ -120,6 +120,7 @@ const diffSchema = z.object({
 const explainSchema = z.object({
   language: z.string().trim().min(1).max(40).default("English"),
   detail: z.enum(["brief", "standard"]).default("standard"),
+  rankByPriority: z.boolean().default(false),
 });
 
 const limitsSchema = z.object({

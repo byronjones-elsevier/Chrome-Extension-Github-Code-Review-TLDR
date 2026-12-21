@@ -7,6 +7,18 @@ and are not recorded here.
 
 ---
 
+### feat/priority-ranking: rank sections by review priority
+
+- Branch: `feat/priority-ranking`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T17:00:00Z
+- What it did:
+  - A new setting, "Rank sections by review priority" (off by default), makes the AI rate each section from 1 to 5. The prompt gives an absolute scale, the request is marked ranked, and the worker sends a second JSON schema with a required `priority`.
+  - Each explanation shows "Review priority N/5". The dialog lists sections highest priority first once explanations are in, with ties and unrated sections in page order, and a "Sort by review priority" toggle (`aria-pressed`) switches to page order and back without closing the sections that are open.
+  - The priority is cached with the explanation; a ranking run's cache key has its own part, so unranked entries are never reused for it, and a priority is not cached from a run that did not ask for one. An invalid priority drops only the priority.
+- Spec and docs: ENGINEERING.md sections 3.1, 4.3, REQ-UI-10; README Use; HANDOFF.
+- Verification: unit tests for the schema and prompt, the orchestrator (ranked flag, cached priority, no cross reuse), the worker (ranking schema only on request), and the message schema; end-to-end tests that the dialog sorts by priority, toggles, logs, and shows nothing when off. Typecheck, lint, format check, Markdown lint, and the full suites pass.
+- Notes: each request rates only its own file's sections, so ratings are approximate across files. Not seen against a real model; a small local model may omit the rating, in which case those sections sort last.
 ### ci/codeql: add the CodeQL workflow
 
 - Branch: `ci/codeql`, base `main`

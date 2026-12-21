@@ -91,6 +91,12 @@ export function buildSettingsForm(
     ],
   });
 
+  const rank = checkField("e-rank", {
+    label: "Rank sections by review priority",
+    checked: current.explain.rankByPriority,
+    hint: "The AI also rates each section from 1 to 5 for how closely a person should review it, and the dialog lists the highest first. Each request rates its own sections, so ratings are approximate across files.",
+  });
+
   const limits = [
     ["concurrency", "Parallel requests", "1", "8", current.limits.concurrency],
     [
@@ -138,7 +144,7 @@ export function buildSettingsForm(
       confirm.row,
       excludes.row,
     ]),
-    fieldset("Explanations", [language.row, detail.row]),
+    fieldset("Explanations", [language.row, detail.row, rank.row]),
     fieldset(
       "Limits",
       limitFields.map(({ field }) => field.row),
@@ -170,6 +176,7 @@ export function buildSettingsForm(
     next.explain = {
       language: language.control.value,
       detail: detail.control.value as Settings["explain"]["detail"],
+      rankByPriority: rank.control.checked,
     };
     const limitValues = Object.fromEntries(
       limitFields.map(({ key, field }) => [key, Number(field.control.value)]),

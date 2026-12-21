@@ -624,6 +624,54 @@ test("sends the pull request description only when enabled, redacted (H-14)", as
   await expect(page.locator(".log-list")).not.toContainText("dddddddd");
 });
 
+test("ranks sections by review priority when enabled, and the order can be toggled (REQ-UI-10)", async () => {
+  await signIn();
+  const options = await allowSending();
+  await options.getByLabel("Rank sections by review priority").check();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await expect(options.locator("#status")).toHaveText("Saved settings.");
+
+  const page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  const paths = (): Promise<string[]> =>
+    page
+      .locator(".sections > details")
+      .evaluateAll((nodes) => nodes.map((n) => n.dataset["path"] ?? ""));
+  const badges = (): Promise<string[]> => page.locator(".badge.priority").allTextContents();
+
+  // Highest priority first: the README rates 5, the source file 2.
+  const sorted = await paths();
+  expect(sorted[0]).toBe("README.md");
+  expect(await badges()).toContain("Review priority 5/5");
+  const sort = page.getByRole("button", { name: "Sort by review priority" });
+  await expect(sort).toHaveAttribute("aria-pressed", "true");
+
+  // Back to page order, then to priority order again.
+  await sort.click();
+  await expect(sort).toHaveAttribute("aria-pressed", "false");
+  const original = await paths();
+  expect(original[0]).toBe("src/pricing.ts");
+  expect([...original].sort()).toEqual([...sorted].sort());
+  await sort.click();
+  expect(await paths()).toEqual(sorted);
+
+  // The log names what happened.
+  await page.locator(".log summary").click();
+  await expect(page.locator(".log-list")).toContainText("Sections in page order.");
+  await expect(page.locator(".log-list")).toContainText(
+    "Sections sorted by review priority, highest first.",
+  );
+});
+
+test("shows no priority and no sort button when ranking is off", async () => {
+  await signIn();
+  await allowSending();
+  const page = await openDialog("https://github.com/octo/repo/pull/8/files");
+  await expect(page.locator(".explainbar")).toContainText("Explanations finished.");
+  await expect(page.locator(".badge.priority")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sort by review priority" })).toBeHidden();
+});
+
 test("clears the explanation cache from settings", async () => {
   await signIn();
   const options = await allowSending();

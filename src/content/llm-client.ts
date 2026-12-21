@@ -3,7 +3,10 @@ import type { ExplainReply } from "../ai/orchestrator";
 const PING_MS = 20_000;
 
 export interface LlmClient {
-  explain(request: { system: string; user: string }, signal: AbortSignal): Promise<ExplainReply>;
+  explain(
+    request: { system: string; user: string; ranked?: boolean },
+    signal: AbortSignal,
+  ): Promise<ExplainReply>;
   close(): void;
 }
 
@@ -107,6 +110,7 @@ export function createLlmClient(
             system: request.system,
             user: request.user,
             schemaName: "report_explanations",
+            ...(request.ranked === true ? { ranked: true } : {}),
           });
         } catch {
           waiting.delete(requestId);

@@ -47,6 +47,15 @@ export async function startFakeProvider(): Promise<FakeProvider> {
         res.writeHead(200, { "content-type": "application/json" });
         const text = Buffer.concat(chunks).toString("utf8");
         const ids = [...text.matchAll(/Section id: (\w+)/g)].map((m) => m[1] ?? "");
+        // Only the ranking schema asks for a priority; Markdown files rate highest here, so the
+        // order differs from the page order.
+        const paths = new Map(
+          [...text.matchAll(/Section id: (\w+)\\nPath: ([^\\\s"]+)/g)].map((m) => [
+            m[1] ?? "",
+            m[2] ?? "",
+          ]),
+        );
+        const ranked = text.includes('"priority"');
         if (text.includes("Reply with a JSON object")) {
           const reply = { status: "ok" };
           res.end(
@@ -67,6 +76,9 @@ export async function startFakeProvider(): Promise<FakeProvider> {
                       sectionId: id,
                       summary: `Changes \`${id.slice(0, 4)}\` behavior <b>safely</b>.`,
                       category: "logic",
+                      ...(ranked
+                        ? { priority: (paths.get(id) ?? "").endsWith(".md") ? 5 : 2 }
+                        : {}),
                     })),
                   },
                 },
