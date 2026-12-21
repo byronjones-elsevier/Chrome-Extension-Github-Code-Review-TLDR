@@ -19,6 +19,18 @@ and are not recorded here.
 - Spec and docs: ENGINEERING.md section 10.2; HANDOFF.
 - Verification: the file passes the format check. The workflow has not run on GitHub; it needs code scanning enabled, which the owner must do (a private repository needs GitHub Code Security).
 - Notes: the first run may report findings or fail to upload if code scanning is off; read its log.
+### fix/cache-key-version: invalidate cache entries made under the old key rule
+
+- Branch: `fix/cache-key-version`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code, author)
+- Written: 2026-12-18T15:00:00Z
+- What it did:
+  - The cache key now always includes a `CACHE_KEY_VERSION` (set to "2"). With no title or description sent, the key used to equal the pre-fix key, so an entry made under an old title could still be reused. Every entry made under the old rule is now missed.
+  - ENGINEERING.md 4.5 lists `cacheKeyVersion` in the key and says when to bump it.
+  - The title test now removes the title and moves it into the description explicitly, and requests the cached explanation with the same title it was keyed with; a new test seeds an entry under the old key and checks it is not reused.
+- Spec and docs: ENGINEERING.md section 4.5; HANDOFF.
+- Verification: unit tests including the old-format regression. Typecheck, lint, format check, Markdown lint, and the unit and end-to-end suites pass.
+- Notes: found by Copilot's review of the previous fix. One more first run after updating asks the provider again.
 
 ---
 
