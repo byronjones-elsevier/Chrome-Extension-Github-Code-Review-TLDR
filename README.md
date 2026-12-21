@@ -7,6 +7,7 @@ AI-generated explanation to each remaining section, in a dialog on the PR page.
 
 Status: milestones M0 to M6 are built: focused diff, provider settings, AI explanations, consent and redaction, and packaging. Account sign-in (OIDC) is not built; see `HANDOFF.md`.
 
+![Chrome Extension Github Review TLDR Screenshot](assets/Chrome-Extension-Github-Review-TLDR_Screenshot_Rounded.png)
 ## Highlights
 
 - Deterministic local filtering; the AI only explains, it never hides changes.
