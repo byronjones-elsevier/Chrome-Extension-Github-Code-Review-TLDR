@@ -344,6 +344,42 @@ describe("callProvider (section 8 error mapping)", () => {
     expect(bodyOf(3)["temperature"]).toBeUndefined();
   });
 
+  it("keeps the call and reply as text on request, with the key hidden", async () => {
+    const key = "sk-secret-key-123456";
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(reply(400, { error: { message: `bad model, key ${key} is fine` } }));
+    const request = { system: "sys", user: "hello" };
+    const withDetail = await callProvider(openai, key, request, {
+      timeoutMs: 1000,
+      fetchImpl,
+      captureDetail: true,
+    });
+    expect(withDetail.ok).toBe(false);
+    const detail = withDetail.ok ? "" : (withDetail.detail ?? "");
+    expect(detail).toContain("POST https://");
+    expect(detail).toContain("/chat/completions");
+    expect(detail).toContain("authorization: ***");
+    expect(detail).toContain('"content":"hello"');
+    expect(detail).toContain("HTTP 400");
+    expect(detail).toContain("bad model");
+    expect(detail).not.toContain(key);
+    const without = await callProvider(openai, key, request, { timeoutMs: 1000, fetchImpl });
+    expect(without).not.toHaveProperty("detail");
+  });
+
+  it("keeps the request when no reply arrives", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const result = await callProvider(
+      openai,
+      "k-12345678",
+      { system: "", user: "x" },
+      { timeoutMs: 1000, fetchImpl, captureDetail: true },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "network" } });
+    expect(result.ok ? "" : result.detail).toContain("No reply was received.");
+  });
+
   it("does not loop when a 400 names neither the format nor a tweakable parameter", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(reply(400, { error: { message: "bad model" } }));
     const result = await callProvider(

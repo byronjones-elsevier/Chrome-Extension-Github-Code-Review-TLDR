@@ -242,3 +242,19 @@ label.btn:has(+ input[type="file"]:focus-visible) {
   margin: 0 0 4px;
   font-weight: 600;
 }
+
+.call-detail {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.call-detail pre {
+  max-height: 20rem;
+  margin: 0.25rem 0 0;
+  padding: 0.5rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  font-size: 0.8rem;
+}

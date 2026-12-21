@@ -35,7 +35,7 @@ let repos: Record<string, "allow" | "deny"> = {};
 /** True when the saved repository decisions could not be read; they may exist and still apply. */
 let reposUnavailable = false;
 let editing: { provider: Provider | null } | null = null;
-const testResults = new Map<string, { ok: boolean; text: string }>();
+const testResults = new Map<string, { ok: boolean; text: string; detail?: string }>();
 
 function announce(message: string): void {
   if (status !== null) status.textContent = message;
@@ -222,8 +222,15 @@ async function testProvider(provider: Provider): Promise<void> {
         ? {
             ok: true,
             text: `Connected in ${result.durationMs} ms. ${structuredText(result.structured)}`,
+            ...(!result.structured.ok && result.structured.detail !== undefined
+              ? { detail: result.structured.detail }
+              : {}),
           }
-        : { ok: false, text: result.error.message },
+        : {
+            ok: false,
+            text: result.error.message,
+            ...(result.detail === undefined ? {} : { detail: result.detail }),
+          },
   );
   await render(`prov-${provider.id}-test`);
   announce(testResults.get(provider.id)?.text ?? "");
@@ -310,7 +317,17 @@ function providerItem(provider: Provider): HTMLElement {
     ),
     ...(result === undefined
       ? []
-      : [h("p", { class: result.ok ? "result ok" : "result bad", text: result.text })]),
+      : [
+          h("p", { class: result.ok ? "result ok" : "result bad", text: result.text }),
+          ...(result.detail === undefined
+            ? []
+            : [
+                h("details", { class: "call-detail" }, [
+                  h("summary", { text: "Show request and response" }),
+                  h("pre", { text: result.detail }),
+                ]),
+              ]),
+        ]),
     h("div", { class: "actions" }, buttons),
   ]);
 }

@@ -9,12 +9,43 @@ export type OutputFormat = "json_schema" | "json_object" | "prompt";
 
 export type LlmResult =
   | { ok: true; value: unknown; durationMs: number; format: OutputFormat }
-  | { ok: false; error: LlmError; durationMs: number; retryAfterMs?: number };
+  | {
+      ok: false;
+      error: LlmError;
+      durationMs: number;
+      retryAfterMs?: number;
+      /** The call and the reply as text, only when `captureDetail` was asked for. */
+      detail?: string;
+    };
 
 export interface CallOptions {
   timeoutMs: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  /** Keep the request and reply as text on a failure (Test connection only; never sent to a page). */
+  captureDetail?: boolean;
+}
+
+const DETAIL_BODY_LIMIT = 4000;
+
+/**
+ * The call and the reply for a person debugging a provider. The key is replaced
+ * wherever it appears, in the headers or echoed back in the reply.
+ */
+function describeCall(
+  built: { url: string; headers: Record<string, string>; body: string } | undefined,
+  key: string | undefined,
+  reply: string,
+): string {
+  const hide = (text: string): string =>
+    key === undefined || key.length < 6 ? text : text.split(key).join("***");
+  if (built === undefined) return reply;
+  const headers = Object.entries(built.headers)
+    .map(([name, value]) =>
+      /^(authorization|x-api-key|api-key)$/i.test(name) ? `${name}: ***` : `${name}: ${value}`,
+    )
+    .join("\n");
+  return hide(`POST ${built.url}\n${headers}\n\n${built.body}\n\n--- reply ---\n${reply}`);
 }
 
 /** Parses a `Retry-After` header (seconds or an HTTP date) to milliseconds, capped at 30 s. */
@@ -124,8 +155,19 @@ export async function callProvider(
   const signals = [timeout.signal, ...(options.signal === undefined ? [] : [options.signal])];
   const signal = AbortSignal.any(signals);
 
+  let lastBuilt: { url: string; headers: Record<string, string>; body: string } | undefined;
+  const detailFor = async (reply: Response | string): Promise<{ detail?: string }> => {
+    if (options.captureDetail !== true) return {};
+    const text =
+      typeof reply === "string"
+        ? reply
+        : `HTTP ${reply.status}\n${(await reply.text().catch(() => "")).slice(0, DETAIL_BODY_LIMIT)}`;
+    return { detail: describeCall(lastBuilt, key, text) };
+  };
+
   const send = (current: LlmRequest): Promise<Response> => {
     const built = adapter.build(provider, key, current);
+    lastBuilt = built;
     return doFetch(built.url, {
       method: "POST",
       headers: built.headers,
@@ -161,7 +203,10 @@ export async function callProvider(
     }
     if (!response.ok) {
       const code = (await outOfQuota(response.clone())) ? "quota" : codeForStatus(response.status);
-      const failed = fail(llmError(code, { ...context, status: response.status }));
+      const failed = {
+        ...fail(llmError(code, { ...context, status: response.status })),
+        ...(await detailFor(response.clone())),
+      };
       const wait = retryAfterMs(response.headers.get("retry-after"));
       return wait === undefined || failed.ok ? failed : { ...failed, retryAfterMs: wait };
     }
@@ -173,12 +218,20 @@ export async function callProvider(
       return fail(llmError("bad_output", context));
     }
     const parsed = adapter.parse(json, current);
-    if (!parsed.ok) return fail(llmError("bad_output", context));
+    if (!parsed.ok) {
+      return {
+        ...fail(llmError("bad_output", context)),
+        ...(await detailFor(
+          `HTTP ${response.status}\n${JSON.stringify(json).slice(0, DETAIL_BODY_LIMIT)}`,
+        )),
+      };
+    }
     return { ok: true, value: parsed.value, durationMs: Date.now() - started, format: level };
   } catch {
     if (options.signal?.aborted === true) return fail(llmError("cancelled", context));
-    if (timeout.signal.aborted) return fail(llmError("timeout", context));
-    return fail(llmError("network", context));
+    const none = await detailFor("No reply was received.");
+    if (timeout.signal.aborted) return { ...fail(llmError("timeout", context)), ...none };
+    return { ...fail(llmError("network", context)), ...none };
   } finally {
     clearTimeout(timer);
   }

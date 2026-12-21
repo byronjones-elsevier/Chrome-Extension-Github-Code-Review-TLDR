@@ -230,6 +230,14 @@ settings. Precedence when several match is given in section 5.4.
   Japanese); for another language the prompt still asks for it, and the API is
   asked for English. The
   content-script route was verified in Chrome by the owner (2026-12-21).
+- REQ-PROV-8: A failed "Test connection" MUST offer the call and the reply as
+  text in a collapsed "Show request and response" panel: the method, URL,
+  headers, and body sent, then the status and the first 4000 characters of the
+  reply (or "No reply was received."). The key MUST be hidden: authorization
+  and key headers are replaced by `***`, and the key is replaced wherever it
+  appears in the text. Only the options page receives this text. The worker
+  captures it for Test connection alone, so explanation errors, which reach web
+  pages, never carry it.
 
 ### 2.6 Dialog UI (REQ-UI)
 
