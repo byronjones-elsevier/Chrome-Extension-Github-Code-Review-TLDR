@@ -7,6 +7,16 @@ and are not recorded here.
 
 ---
 
+### docs/openai-confirmed: record the real OpenAI results
+
+- Branch: `docs/openai-confirmed`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T20:30:00Z
+- What it did: the owner confirmed against real OpenAI that Test connection works with `gpt-4o-mini` and that Test connection and explanations work with `gpt-6-luna`, after the quota message, the newer-model parameter retries, and the request and reply panel. HANDOFF H-15 now waits only on a real Anthropic run (H-4 is unchanged).
+- Notes: the owner ran this with their own OpenAI credit. No code changed.
+
+---
+
 ### feat/error-details: show the request and reply when Test connection fails
 
 - Branch: `feat/error-details`, base `main`
