@@ -90,6 +90,8 @@ export interface ExplainConfig {
   redactSecrets: boolean;
   excludeGlobs: readonly string[];
   maxSectionsPerRun: number;
+  /** The most sections one request may ask about, for a model that does best with few; unset means only the output budget limits it. */
+  maxSectionsPerRequest?: number | undefined;
   maxInputTokensPerRequest: number;
   concurrency: number;
   /** Ask the model to rate each section's review priority from 1 to 5. */
@@ -220,7 +222,13 @@ const fragmentChars = (path: string, diff: string): number =>
  */
 function pack(items: Item[], baseChars: number, config: ExplainConfig): Batch[] {
   const maxChars = config.maxInputTokensPerRequest * 4;
-  const perBatch = Math.max(1, Math.floor(config.maxOutputTokens / OUTPUT_TOKENS_PER_SECTION));
+  const perBatch = Math.max(
+    1,
+    Math.min(
+      Math.floor(config.maxOutputTokens / OUTPUT_TOKENS_PER_SECTION),
+      config.maxSectionsPerRequest ?? Number.POSITIVE_INFINITY,
+    ),
+  );
   const groups: { items: Item[]; chars: number }[] = [];
   let current: { items: Item[]; chars: number } | null = null;
   for (const item of items) {

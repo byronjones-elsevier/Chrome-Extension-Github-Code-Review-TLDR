@@ -57,6 +57,12 @@ describe("defaults match the spec (REQ-CFG-4)", () => {
       24000,
     ],
     ["maxSectionsPerRun", "default 200, 1..1000", DEFAULT_SETTINGS.limits.maxSectionsPerRun, 200],
+    [
+      "builtinSectionsPerRequest",
+      "default 2, 1..20",
+      DEFAULT_SETTINGS.limits.builtinSectionsPerRequest,
+      2,
+    ],
   ])("%s is documented as %s", (_name, text, actual, expected) => {
     expect(schema).toContain(text);
     expect(actual).toBe(expected);

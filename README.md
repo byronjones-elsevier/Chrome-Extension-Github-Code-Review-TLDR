@@ -92,7 +92,9 @@ choose **Add Chrome built-in model**, then **Test connection**: Chrome downloads
 the model once (about 22 GB of free disk space is needed, plus a supported GPU
 or 16 GB of RAM) and shows progress. Code never leaves the device, so there is no
 permission, key, or consent prompt. Explanations run one
-request at a time, so large pull requests are slow. Explanations follow the
+request at a time and asks about two sections per request, so large pull
+requests are slow; change that under "Sections per request (built-in AI)"
+in settings. Explanations follow the
 language setting, but Chrome lists only English, Spanish, French, German, and
 Japanese for this model; other languages may come back in English. If Chrome has not
 downloaded the model, explaining stops with a message to run Test connection.

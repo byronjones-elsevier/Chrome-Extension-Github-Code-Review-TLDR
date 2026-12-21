@@ -44,6 +44,8 @@ export async function createExplainController(
     redactSecrets: settings.privacy.redactSecrets,
     excludeGlobs: settings.privacy.excludeGlobs,
     maxSectionsPerRun: settings.limits.maxSectionsPerRun,
+    // A small on-device model answers fewer sections per request more reliably.
+    ...(builtin ? { maxSectionsPerRequest: settings.limits.builtinSectionsPerRequest } : {}),
     maxInputTokensPerRequest: settings.limits.maxInputTokensPerRequest,
     // One local model answers one request at a time; more only queue and time out.
     concurrency: builtin ? 1 : settings.limits.concurrency,
