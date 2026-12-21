@@ -10,10 +10,11 @@ Status: milestones M0 to M6 are built: focused diff, provider settings, AI expla
 ## Highlights
 
 - Deterministic local filtering; the AI only explains, it never hides changes.
-- Bring your own provider: Anthropic or any OpenAI-compatible endpoint, with a
-  configurable base URL, model, and API key.
+- Bring your own provider: Anthropic, any OpenAI-compatible endpoint (including
+  local servers), or Chrome's built-in model, which runs on your device with no
+  key.
 - Per-repository consent, secret redaction, and path excludes before any code is
-  sent. No telemetry, no backend.
+  sent to a remote provider. No telemetry, no backend.
 
 ## Documents
 
@@ -61,7 +62,8 @@ icon on the extension's card. To roll back, load the previous release's zip.
    it to scroll back through every status line and section error of the run.
 
 Keys stay on your device and are never exported. Nothing is sent anywhere
-except to the provider you configure. There is no telemetry.
+except to the provider you configure; the Chrome built-in model sends nothing at
+all. There is no telemetry.
 
 ## Local models
 
@@ -74,6 +76,8 @@ or 16 GB of RAM) and shows progress. Code never leaves the device, so there is n
 permission, key, or consent prompt. Explanations are in English and run one
 request at a time, so large pull requests are slow. If Chrome has not
 downloaded the model, explaining stops with a message to run Test connection.
+This option has only been tried against a test stub so far, so report anything
+odd (see `HANDOFF.md`).
 
 ### Local servers
 
@@ -115,6 +119,9 @@ running locally. Tips:
   a private repository the diff is fetched with your session.
 - "Permission needed for" a host: open settings and save the provider again to
   grant that address.
+- Chrome built-in model: "not on this device yet" means the download has not
+  happened; run Test connection on it in settings. "Cannot run the built-in
+  model" means this Chrome or device does not support it; use another provider.
 - A provider error names the cause (rejected key, rate limit, timeout); retry
   from the dialog.
 

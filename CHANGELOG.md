@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### docs/readme-builtin-model: show the Chrome built-in model in the README
+
+- Branch: `docs/readme-builtin-model`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T14:30:00Z
+- What it did:
+  - The Highlights, the privacy sentence, and troubleshooting now cover the Chrome built-in model; the section already existed.
+- Spec and docs: README.
+- Verification: markdownlint and Prettier pass.
+- Notes: none.
+
+---
+
 ### feat/chrome-builtin-model: add Chrome's built-in model as a provider
 
 - Branch: `feat/chrome-builtin-model`, base `main`
