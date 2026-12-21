@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### fix/quota-error: tell "out of credit" apart from a rate limit
+
+- Branch: `fix/quota-error`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T18:40:00Z
+- What it did:
+  - Test connection against OpenAI said "rate limiting requests". OpenAI answers an account with no credit or a spent limit with HTTP 429 and the code `insufficient_quota`, which the extension treated as a rate limit.
+  - A 400, 402, or 429 whose body names an exhausted quota (`insufficient_quota`, "exceeded your current quota", "credit balance is too low", `billing_hard_limit`) now maps to a new `quota` error: "{name} says the account is out of credit or over its spending limit. Check the plan and billing at the provider, then try again." It is not retried and stops the run. The body is only searched, never shown.
+  - A plain 429 stays a rate limit.
+- Spec and docs: ENGINEERING.md section 8 and the error code list; the real-provider checklist.
+- Verification: unit tests for the three quota shapes and for a plain 429. Typecheck, lint, and 371 unit tests pass.
+- Notes: not confirmed against a real OpenAI account; if the account does have credit, the message will still say rate limit and the cause is elsewhere.
+
+---
+
 ### docs/real-provider-checklist: real-provider test steps, and OIDC off the roadmap
 
 - Branch: `docs/real-provider-checklist`, base `main`
