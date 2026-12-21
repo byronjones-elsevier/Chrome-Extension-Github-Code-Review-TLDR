@@ -322,7 +322,7 @@ export async function planExplanations(
 
 function userPrompt(
   items: Item[],
-  context: { title: string | undefined; description: string | undefined },
+  context: { title: string | undefined; description: string | undefined; language: string },
   repair: boolean,
 ): string {
   const prompt: PromptItem[] = items.map((item) => ({
@@ -342,7 +342,11 @@ export function previewRequests(
   config: ExplainConfig,
 ): { system: string; user: string }[] {
   const system = buildSystemPrompt(config);
-  const context = { title: sentTitle(config), description: sentDescription(config) };
+  const context = {
+    title: sentTitle(config),
+    description: sentDescription(config),
+    language: config.language,
+  };
   return plan.batches.map((batch) => ({ system, user: userPrompt(batch.items, context, false) }));
 }
 
@@ -360,7 +364,11 @@ export async function runPlan(
   signal: AbortSignal,
 ): Promise<void> {
   const system = buildSystemPrompt(config);
-  const context = { title: sentTitle(config), description: sentDescription(config) };
+  const context = {
+    title: sentTitle(config),
+    description: sentDescription(config),
+    language: config.language,
+  };
   const total = plan.estimate.sections;
   let done = 0;
   let halted: string | undefined;
