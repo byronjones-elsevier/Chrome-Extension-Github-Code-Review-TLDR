@@ -34,12 +34,12 @@ section. The focused diff opens in a modal dialog over the PR page.
 
 ### 1.3 Non-goals (version 1)
 
-- GitHub Enterprise Server hosts (see D-14 for the planned extension point).
+- GitHub Enterprise Server hosts and other self-hosted forges (see D-14 and D-20 for the planned extension point).
 - Posting review comments, approving, or any write action against GitHub.
 - Per-commit or commit-range views (`/pull/N/commits/<sha>`, `/files/<a>..<b>`).
 - AST-based semantic equivalence (see D-3).
 - Any backend service, telemetry, or analytics.
-- Firefox, Safari, GitLab, Bitbucket.
+- Firefox, Safari. GitLab and Bitbucket Cloud are planned (D-20); they are not built yet.
 - Fixing the user's code or suggesting review verdicts.
 
 ### 1.4 Design principles
@@ -1526,7 +1526,7 @@ no data to protect on our side.
 **D-13: The cache stores explanations, not code.** Key is a hash of normalized
 section text, so it is shared across PRs and cannot be inverted to code.
 
-**D-14: `github.com` only, with a host abstraction.** Choice: owner decision.
+**D-14: `github.com` only, with a host abstraction.** Choice: owner decision. Superseded in part by D-20, which adds GitLab and Bitbucket Cloud.
 All GitHub URLs are built by one `githubHosts` helper so configurable
 GitHub Enterprise hosts (optional host permission plus dynamic content-script
 registration) can be added without redesign.
@@ -1623,3 +1623,86 @@ exported, and never sent anywhere except to the provider's own address. This is
 isolation from web pages and other extensions, not encryption at rest:
 Chrome gives extensions no operating-system keychain, so the profile directory
 holds a persistent key in readable form, and the field's help text says so. Never embed a project key in the extension.
+
+**D-20: GitLab and Bitbucket Cloud are added behind a forge abstraction
+(proposed 2026-12-22; supersedes the "GitHub only" part of D-14 and the
+GitLab and Bitbucket non-goal).** The owner asked for both. Status: design only;
+nothing is built, and the open questions below need the owner's answers before
+the first code milestone.
+
+Scope of the first version of this feature: `gitlab.com` and `bitbucket.org`
+(cloud). Self-hosted GitLab, Bitbucket Server and Data Center, and GitHub
+Enterprise stay out and reuse the same extension point later (optional host
+permission plus dynamic content-script registration, as D-14 planned).
+
+Design:
+
+1. **A `Forge` interface**, one implementation per site, holding everything that
+   is site-specific: which URLs are a change request page (`parseRoute`), the
+   address of its unified diff (`diffUrl`), how to tell a login page from a
+   diff (`isLoginRedirect`), the page anchors for the button, how to read the
+   title and description, and the id used for consent. The diff parser, filters,
+   classifiers, orchestrator, prompts, cache, dialog, and providers are shared
+   and MUST NOT mention a forge. `core/*` stays free of `chrome.*` and DOM access.
+   GitHub becomes the first implementation with no change in behavior.
+2. **The route** gains a `forge` and a path of one or more segments, because
+   GitLab projects live in nested groups (`group/subgroup/project`).
+   `owner/repo` becomes `namespace` and `project`. The messages, the
+   settings, and the validators that today accept exactly two segments are
+   widened with tests, and every URL the extension fetches is still rebuilt
+   from validated parts (REQ-PAGE-4), never taken from the page.
+3. **Consent ids** stay `owner/repo` for GitHub, so existing decisions keep
+   working, and are `gitlab.com/<path>` and `bitbucket.org/<workspace>/<repo>`
+   for the others, so a project can never collide with a GitHub repository of
+   the same name. The cache key already includes provider and content, not the
+   site, so it needs no change.
+4. **GitLab.** Merge request pages are
+   `https://gitlab.com/<path>/-/merge_requests/<iid>` with an optional
+   `/diffs`. The diff is `https://gitlab.com/<path>/-/merge_requests/<iid>.diff`,
+   fetched by the worker with the user's session, like GitHub's. Risk: GitLab
+   limits the size of a rendered diff, so a very large merge request may arrive
+   cut; the existing "diff too large" notice covers it.
+5. **Bitbucket Cloud.** Pull request pages are
+   `https://bitbucket.org/<workspace>/<repo>/pull-requests/<id>` with an
+   optional `/diff`. The documented diff endpoint is
+   `https://api.bitbucket.org/2.0/repositories/<workspace>/<repo>/pullrequests/<id>/diff`,
+   which needs an Authorization header, so the page session may not be enough
+   for a private repository. This is the main risk of the whole feature. A
+   one-time spike (an owner check in a private workspace) decides between:
+   (a) the same-origin endpoint the web app itself uses, if it accepts the
+   session; (b) public repositories only; (c) a Bitbucket access token that the
+   owner pastes into settings and that is stored and protected like a provider
+   key, which adds a second kind of secret and needs its own requirement. The
+   extension MUST NOT ship Bitbucket support until one of these is confirmed.
+6. **Permissions.** The new hosts are not added to the install-time
+   `host_permissions`, because Chrome disables an extension that gains a host
+   permission on update until the user re-approves it. They are optional host
+   permissions, requested from a button in settings ("Use on GitLab", "Use on
+   Bitbucket"), with the content script registered dynamically for the sites
+   granted (adds the `scripting` permission, which shows no install warning).
+   Revoking removes the registration. Until granted, the extension does
+   nothing on those sites.
+7. **Page integration.** Button placement and the title and description
+   selectors are the least testable part: they depend on each site's markup,
+   which changes, and cannot be confirmed from the test harness. Each forge
+   gets a fake site in the e2e harness (as `fake-github.ts` does), a fixed-button
+   fallback, and an owner confirmation on a real page, recorded in HANDOFF, as
+   was done for GitHub.
+
+Milestones (one pull request each, after the owner answers the open questions):
+
+- F1: the `Forge` interface, nested paths, consent ids, and the settings and
+  messages widened, with GitHub as the only forge and no change in behavior.
+- F2: GitLab (optional host permission, dynamic registration, route, diff,
+  anchors, fake site, tests).
+- F3: Bitbucket Cloud, after the diff-access spike.
+
+Open questions for the owner:
+
+1. Is `gitlab.com` and `bitbucket.org` enough for now, or is self-hosted GitLab
+   needed first (it is the likelier work setup)?
+2. Is the optional-permission design (a grant button in settings) acceptable,
+   or is a one-time re-approval on update preferred for simplicity?
+3. For Bitbucket, which of (a), (b), or (c) is acceptable if (a) fails? (c) means
+   storing a Bitbucket token.
+4. Which is needed first, GitLab or Bitbucket? F2 and F3 are independent.

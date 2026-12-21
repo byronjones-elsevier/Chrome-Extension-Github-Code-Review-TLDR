@@ -25,7 +25,7 @@ None.
 
 ## Decisions needed
 
-None.
+GitLab and Bitbucket Cloud support is designed in ENGINEERING.md D-20, and nothing is built. The first code milestone waits for the owner's answers to the four questions at the end of D-20: hosts (cloud only, or self-hosted first), optional permission versus re-approval on update, the Bitbucket fallback if the session cannot read a private diff, and which forge comes first.
 
 ## Known issues, risks, and unverified areas
 
