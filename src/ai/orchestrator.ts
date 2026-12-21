@@ -27,6 +27,8 @@ const PROVIDER_WIDE = new Set([
   "endpoint_changed",
   "no_provider",
   "extension_reloaded",
+  "unavailable",
+  "needs_download",
 ]);
 
 export type SectionState =

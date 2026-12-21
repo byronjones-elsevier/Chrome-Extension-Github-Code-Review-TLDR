@@ -741,3 +741,41 @@ test("a content script cannot read stored keys or settings (REQ-SEC-4)", async (
   expect(value).not.toContain("secrets");
   expect(value).not.toContain("Local Claude");
 });
+
+test("adds the Chrome built-in model and downloads it from Test connection (REQ-PROV-7)", async () => {
+  const page = await openOptions();
+  await page.evaluate(() => {
+    const target = globalThis as unknown as { LanguageModel: unknown };
+    target.LanguageModel = {
+      availability: () => Promise.resolve("downloadable"),
+      create: (options: { monitor?: (monitor: EventTarget) => void }) => {
+        const monitor = new EventTarget();
+        options.monitor?.(monitor);
+        monitor.dispatchEvent(Object.assign(new Event("downloadprogress"), { loaded: 0.5 }));
+        return Promise.resolve({ prompt: () => Promise.resolve("{}"), destroy: () => undefined });
+      },
+    };
+  });
+  await page.getByRole("button", { name: /Add Chrome built-in model/ }).click();
+  const item = page.locator("li.provider", { hasText: "Chrome built-in model" });
+  await expect(item).toContainText("runs on this device");
+  await expect(item).toContainText("Active");
+  await expect(item.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Add Chrome built-in model/ })).toHaveCount(0);
+  await item.getByRole("button", { name: /Test connection/ }).click();
+  await expect(item.locator(".result")).toHaveText(/^The built-in model is ready \(\d+ ms\)\.$/);
+});
+
+test("explains why the built-in model cannot be used on an unsupported device (REQ-PROV-7)", async () => {
+  const page = await openOptions();
+  await page.evaluate(() => {
+    (globalThis as unknown as { LanguageModel: unknown }).LanguageModel = {
+      availability: () => Promise.resolve("unavailable"),
+      create: () => Promise.reject(new Error("not reached")),
+    };
+  });
+  await page.getByRole("button", { name: /Add Chrome built-in model/ }).click();
+  const item = page.locator("li.provider", { hasText: "Chrome built-in model" });
+  await item.getByRole("button", { name: /Test connection/ }).click();
+  await expect(item.locator(".result")).toContainText("cannot run the built-in model");
+});

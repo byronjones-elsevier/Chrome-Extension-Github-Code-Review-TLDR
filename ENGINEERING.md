@@ -192,9 +192,10 @@ settings. Precedence when several match is given in section 5.4.
 
 ### 2.5 Providers (REQ-PROV)
 
-- REQ-PROV-1: Exactly two adapters ship: `anthropic` (Messages API) and
+- REQ-PROV-1: Exactly two network adapters ship: `anthropic` (Messages API) and
   `openai-compatible` (Chat Completions). Each provider entry has an arbitrary
-  display name and a user-set base URL (D-4).
+  display name and a user-set base URL (D-4). A third kind, `chrome-builtin`,
+  uses no network (REQ-PROV-7).
 - REQ-PROV-2: A provider entry MUST hold: id, display name, kind, base URL,
   model, optional API key, optional extra headers, `maxOutputTokens`,
   `temperature`. Validation is in section 3.2.
@@ -212,6 +213,19 @@ settings. Precedence when several match is given in section 5.4.
   the origin of its own provider's base URL.
 - REQ-PROV-6: Exactly one provider is active at a time; the dialog header shows
   it and lets the user switch for the next run.
+- REQ-PROV-7: The `chrome-builtin` provider uses Chrome's Prompt API
+  (`LanguageModel`) and keeps all code on the device. Chrome exposes that API
+  to windows only, not to workers, so the model is called from the content
+  script (explanations) and the options page (Test connection), never from the
+  service worker, and the worker refuses any request for such a provider. The
+  entry has an empty `baseUrl`, so it needs no host permission, key, or
+  per-repository consent (nothing is sent); its host is shown as "this device".
+  Each request is a fresh session (system prompt, the same JSON schema as other
+  providers as `responseConstraint`) that is always destroyed, and runs one at a
+  time. A request MUST NOT start a model download: it fails with "not on this
+  device yet" when the model is `downloadable` or `downloading`. "Test
+  connection" on this provider checks availability and, from the user's click,
+  downloads the model with progress. Output is requested in English.
 
 ### 2.6 Dialog UI (REQ-UI)
 
@@ -435,6 +449,7 @@ consent is stored as `repoConsent: Record<"owner/repo", "allow" | "deny">`.
 | `extraHeaders` | Names match `^[A-Za-z0-9-]+$`; names `Authorization`, `x-api-key`, `Host`, `Cookie`, and any name containing `key`, `token`, `secret`, `auth`, `password`, `credential`, `cookie`, or `session` rejected (credentials go through the key field so they stay out of settings and exports) | "Header name not allowed." |
 | `maxOutputTokens` | Integer in range | "Enter a whole number from 256 to 16000." |
 | `temperature` | Number in range | "Enter a number from 0 to 1." |
+| `baseUrl` (kind `chrome-builtin`) | Empty; any address is rejected | same text as above |
 
 When the user enters a value that the spec does not constrain further, the
 options page uses these rules; free-form input is never accepted without them

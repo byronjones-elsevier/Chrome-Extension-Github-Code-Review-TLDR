@@ -2,7 +2,7 @@ import { sha256Hex } from "../core/hash";
 import { OUTPUT_JSON_SCHEMA, RANKED_OUTPUT_JSON_SCHEMA, SCHEMA_NAME } from "../ai/schema";
 import { portMessageSchema, type PortMessage } from "../shared/messages";
 import { consentFor, dialogScope } from "../shared/consent";
-import { originPattern } from "../shared/settings";
+import { isBuiltin, originPattern } from "../shared/settings";
 import { loadSettings, readKey, type Areas } from "../shared/storage";
 import { log } from "../shared/log";
 import { llmError, type LlmError } from "./errors";
@@ -31,6 +31,10 @@ export async function runExplain(
   const { settings } = await loadSettings(deps.areas);
   const provider = settings.providers.find((item) => item.id === message.providerId);
   if (provider === undefined) {
+    return { ok: false, error: llmError("no_provider", { providerName: "", host: "" }) };
+  }
+  if (isBuiltin(provider)) {
+    // The built-in model runs in the page, never here; refuse rather than send anywhere.
     return { ok: false, error: llmError("no_provider", { providerName: "", host: "" }) };
   }
   const host = new URL(provider.baseUrl).host;

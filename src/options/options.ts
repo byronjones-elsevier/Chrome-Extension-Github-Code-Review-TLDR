@@ -6,12 +6,16 @@ import type {
   TestResponse,
 } from "../shared/messages";
 import {
+  builtinProvider,
   exportSettings,
+  hostOf,
+  isBuiltin,
   originPattern,
   validateSettings,
   type Provider,
   type Settings,
 } from "../shared/settings";
+import { BuiltinError, prepareBuiltin } from "../shared/builtin-model";
 import { chromeAreas, loadSettings, saveSettings } from "../shared/storage";
 import { h } from "../ui/dom";
 import { buildProviderForm } from "./provider-form";
@@ -63,7 +67,7 @@ async function refreshState(): Promise<void> {
   reposUnavailable = listed?.ok !== true;
   repos = listed?.ok === true ? listed.repos : {};
   granted = {};
-  for (const provider of settings.providers) {
+  for (const provider of settings.providers.filter((item) => !isBuiltin(item))) {
     granted[provider.id] = await chrome.permissions.contains({
       origins: [originPattern(provider.baseUrl)],
     });
@@ -129,6 +133,20 @@ async function saveProvider(provider: Provider, key: string | undefined): Promis
   );
 }
 
+async function addBuiltin(): Promise<void> {
+  const provider = builtinProvider(crypto.randomUUID(), "Chrome built-in model");
+  const name = settings.providers.some((item) => item.name === provider.name)
+    ? `${provider.name} (device)`
+    : provider.name;
+  await persist({
+    ...settings,
+    providers: [...settings.providers, { ...provider, name }],
+    activeProviderId: settings.activeProviderId ?? provider.id,
+  });
+  await render(`prov-${provider.id}-test`);
+  announce(`Added ${name}. Choose Test connection to download the model if needed.`);
+}
+
 async function deleteProvider(provider: Provider): Promise<void> {
   if (!window.confirm(`Delete ${provider.name} and its saved key?`)) return;
   if (!(await sendKeyMessage({ type: "deleteKey", providerId: provider.id }))) return;
@@ -157,7 +175,39 @@ function structuredText(check: StructuredCheck): string {
   }
 }
 
+/** The model lives in this window, so it is tested and downloaded here, from the user's click. */
+async function testBuiltin(provider: Provider): Promise<void> {
+  const started = Date.now();
+  const show = (ok: boolean, text: string): void => {
+    testResults.set(provider.id, { ok, text });
+    announce(text);
+  };
+  show(true, "Checking the built-in model...");
+  await render(`prov-${provider.id}-test`);
+  try {
+    let last = -1;
+    await prepareBuiltin((fraction) => {
+      const percent = Math.floor(fraction * 100);
+      if (percent === last || percent % 10 !== 0) return;
+      last = percent;
+      show(true, `Downloading the built-in model: ${percent}%`);
+      void render(`prov-${provider.id}-test`);
+    });
+    show(true, `The built-in model is ready (${Date.now() - started} ms).`);
+  } catch (error) {
+    show(
+      false,
+      error instanceof BuiltinError ? error.message : "The built-in model could not be prepared.",
+    );
+  }
+  await render(`prov-${provider.id}-test`);
+}
+
 async function testProvider(provider: Provider): Promise<void> {
+  if (isBuiltin(provider)) {
+    await testBuiltin(provider);
+    return;
+  }
   testResults.set(provider.id, { ok: true, text: "Testing..." });
   await render(`prov-${provider.id}-test`);
   const result = await send<TestResponse>({
@@ -181,25 +231,32 @@ async function testProvider(provider: Provider): Promise<void> {
 
 function providerItem(provider: Provider): HTMLElement {
   const active = settings.activeProviderId === provider.id;
-  const host = new URL(provider.baseUrl).host;
+  const builtin = isBuiltin(provider);
+  const host = hostOf(provider);
   const result = testResults.get(provider.id);
-  const facts = [
-    `${provider.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}, ${host}, model ${provider.model}`,
-    keys[provider.id] === true
-      ? `Key saved (${provider.keyPersistence === "persistent" ? "kept on this device" : "until the browser closes"})`
-      : "No key",
-    granted[provider.id] === true ? "Access granted" : `Permission needed for ${host}`,
-  ];
+  const facts = builtin
+    ? ["Chrome built-in model, runs on this device. Nothing is sent, no key or permission needed."]
+    : [
+        `${provider.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"}, ${host}, model ${provider.model}`,
+        keys[provider.id] === true
+          ? `Key saved (${provider.keyPersistence === "persistent" ? "kept on this device" : "until the browser closes"})`
+          : "No key",
+        granted[provider.id] === true ? "Access granted" : `Permission needed for ${host}`,
+      ];
   const buttons: HTMLElement[] = [
-    button(
-      "Edit",
-      () => {
-        editing = { provider };
-        void render("p-name");
-      },
-      `Edit ${provider.name}`,
-      `prov-${provider.id}-edit`,
-    ),
+    ...(builtin
+      ? []
+      : [
+          button(
+            "Edit",
+            () => {
+              editing = { provider };
+              void render("p-name");
+            },
+            `Edit ${provider.name}`,
+            `prov-${provider.id}-edit`,
+          ),
+        ]),
     button(
       "Test connection",
       () => void testProvider(provider),
@@ -221,7 +278,7 @@ function providerItem(provider: Provider): HTMLElement {
       ),
     );
   }
-  if (granted[provider.id] === true) {
+  if (!builtin && granted[provider.id] === true) {
     buttons.push(
       button(
         "Revoke access",
@@ -283,6 +340,16 @@ function providersSection(): HTMLElement {
         "add-provider",
       ),
     );
+    if (!settings.providers.some(isBuiltin)) {
+      children.push(
+        button(
+          "Add Chrome built-in model",
+          () => void addBuiltin(),
+          "Add Chrome built-in model, which runs on this device",
+          "add-builtin",
+        ),
+      );
+    }
   } else {
     const current = editing.provider;
     children.push(

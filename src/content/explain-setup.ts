@@ -11,6 +11,7 @@ import type { PullRoute } from "../shared/route";
 import { readDescription } from "./description";
 import { cacheClient } from "./cache-client";
 import { endConsent, requestConsent, sendConsent } from "./consent-client";
+import { createBuiltinClient } from "./builtin-client";
 import { createLlmClient } from "./llm-client";
 import { requestProviders } from "./providers-client";
 import { loadPageSettings } from "./settings-client";
@@ -27,6 +28,7 @@ export async function createExplainController(
   // Code is only ever sent under the owner's real privacy settings, never display defaults.
   const settings = await loadPageSettings();
   if (settings === null) throw new Error("settings unavailable");
+  const builtin = active.kind === "chrome-builtin";
   const config: ExplainConfig = {
     providerId: active.id,
     providerKind: active.kind,
@@ -40,12 +42,15 @@ export async function createExplainController(
     excludeGlobs: settings.privacy.excludeGlobs,
     maxSectionsPerRun: settings.limits.maxSectionsPerRun,
     maxInputTokensPerRequest: settings.limits.maxInputTokensPerRequest,
-    concurrency: settings.limits.concurrency,
+    // One local model answers one request at a time; more only queue and time out.
+    concurrency: builtin ? 1 : settings.limits.concurrency,
     title: settings.privacy.includePrTitle ? title : undefined,
     description: settings.privacy.includePrDescription ? await readDescription(route) : undefined,
   };
   const repo = `${route.owner}/${route.repo}`;
-  const client = createLlmClient(active.id, active.endpoint, repo, dialogId);
+  const client = builtin
+    ? createBuiltinClient(settings.limits.requestTimeoutMs)
+    : createLlmClient(active.id, active.endpoint, repo, dialogId);
   const deps: ExplainDeps = { explain: client.explain, cache: cacheClient };
   return {
     label: `${active.name} (${active.model})`,
@@ -59,9 +64,13 @@ export async function createExplainController(
     repo,
     redactSecrets: settings.privacy.redactSecrets,
     preview: (plan) => previewRequests(plan, config),
-    consent: () => requestConsent(repo, dialogId),
-    grant: (decision) => sendConsent(repo, dialogId, decision),
-    endOnce: () => endConsent(repo, dialogId),
+    // Nothing leaves the device with the built-in model, so there is nothing to approve.
+    consent: () =>
+      builtin ? Promise.resolve({ state: "granted" as const }) : requestConsent(repo, dialogId),
+    grant: (decision) => (builtin ? Promise.resolve(true) : sendConsent(repo, dialogId, decision)),
+    endOnce: () => {
+      if (!builtin) endConsent(repo, dialogId);
+    },
     confirmAboveTokens: settings.privacy.confirmAboveTokens,
     requestTimeoutMs: settings.limits.requestTimeoutMs,
     plan: (sections, redacted) => planExplanations(sections, config, deps, redacted),
