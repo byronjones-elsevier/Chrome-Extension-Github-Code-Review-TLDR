@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### release/v0.2.0: prepare version 0.2.0
+
+- Branch: `release/v0.2.0`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T17:00:00Z
+- What it did:
+  - Version 0.2.0 in `package.json`, the lockfile, and `src/manifest.json`; the manifest sample in ENGINEERING.md; and the supported-versions table in SECURITY.md (only the latest release is supported).
+  - Since 0.1.0: the Chrome built-in model provider, review priority ranking, the browser language default and a language selector with a language reminder for small models, PR title and description context in the dialog, an expandable activity log and request progress, the structured-output check in Test connection, the `clean`, `distclean`, and `purge` targets, a CodeQL workflow (opt-in), and cache key fixes.
+- Spec and docs: ENGINEERING.md (manifest sample); SECURITY.md; HANDOFF.
+- Verification: `make ci/all` and `make test/package` pass locally; the manifest version test passes.
+- Notes: the owner pushes the `v0.2.0` tag after this is merged; the release workflow builds and publishes the zip, checksum, and SBOM.
+
+---
+
 ### fix/language-e2e-wording: update the language test for the reworded prompt
 
 - Branch: `fix/language-e2e-wording`, base `main`
