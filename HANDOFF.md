@@ -1,6 +1,6 @@
 # HANDOFF
 
-Outstanding work only. Last updated: 2026-12-21T17:00:00Z
+Outstanding work only. Last updated: 2026-12-21T17:30:00Z
 
 ## Status
 
@@ -10,7 +10,7 @@ Outstanding work only. Last updated: 2026-12-21T17:00:00Z
 
 ## Resume here
 
-Account sign-in is closed: the owner accepted D-19 (the user supplies an API key). Pick H-15 (confirm explanations against real providers). Version 0.2.0 is ready to tag (it adds the Chrome built-in model, priority ranking, and the language choice); it has been tested only with a local model and the built-in model. A later release needs `package.json` and `src/manifest.json` bumped and a matching `v` tag pushed.
+Account sign-in is closed: the owner accepted D-19 (the user supplies an API key). Pick H-15 (confirm explanations against real providers). Version 0.2.0 is released (it adds the Chrome built-in model, priority ranking, and the language choice; the release workflow published the zip, checksum, and SBOM, which were downloaded and checked); it has been tested only with a local model and the built-in model. A later release needs `package.json` and `src/manifest.json` bumped and a matching `v` tag pushed.
 
 ## In progress
 
