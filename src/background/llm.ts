@@ -54,6 +54,26 @@ async function rejectsResponseFormat(response: Response): Promise<boolean> {
   );
 }
 
+/**
+ * Some providers answer "out of credit" with the same status as a rate limit
+ * (OpenAI sends 429 with `insufficient_quota`) or with a 400 or 402 (Anthropic's
+ * low credit balance). Retrying cannot help, so it is told apart by the body.
+ */
+async function outOfQuota(response: Response): Promise<boolean> {
+  if (![400, 402, 429].includes(response.status)) return false;
+  try {
+    const text = (await response.text()).slice(0, 4000).toLowerCase();
+    return [
+      "insufficient_quota",
+      "exceeded your current quota",
+      "credit balance is too low",
+      "billing_hard_limit",
+    ].some((word) => text.includes(word));
+  } catch {
+    return false;
+  }
+}
+
 function withFormat(
   request: LlmRequest,
   level: "json_schema" | "json_object" | "prompt",
@@ -119,9 +139,8 @@ export async function callProvider(
       response = await send(current);
     }
     if (!response.ok) {
-      const failed = fail(
-        llmError(codeForStatus(response.status), { ...context, status: response.status }),
-      );
+      const code = (await outOfQuota(response.clone())) ? "quota" : codeForStatus(response.status);
+      const failed = fail(llmError(code, { ...context, status: response.status }));
       const wait = retryAfterMs(response.headers.get("retry-after"));
       return wait === undefined || failed.ok ? failed : { ...failed, retryAfterMs: wait };
     }

@@ -5,6 +5,7 @@ export type LlmErrorCode =
   | "endpoint_changed"
   | "auth"
   | "rate_limit"
+  | "quota"
   | "timeout"
   | "network"
   | "bad_request"
@@ -51,6 +52,11 @@ export function llmError(code: LlmErrorCode, context: ErrorContext): LlmError {
         : { code, message: `${name} rejected the API key.` };
     case "rate_limit":
       return { code, message: `${name} is rate limiting requests. Try again later.` };
+    case "quota":
+      return {
+        code,
+        message: `${name} says the account is out of credit or over its spending limit. Check the plan and billing at the provider, then try again.`,
+      };
     case "timeout":
       return { code, message: `${name} did not respond in time.` };
     case "network":

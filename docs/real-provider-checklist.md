@@ -25,7 +25,10 @@ needs the repository; the release zip is enough.
    - If it says "Could not reach api.anthropic.com" with a valid key, the likely
      cause is the missing `anthropic-dangerous-direct-browser-access` header.
      That is exactly what H-4 asks. Write down the full message and stop.
-   - "rejected the API key": check the key and that the account has credit.
+   - "rejected the API key": check the key.
+   - "out of credit or over its spending limit": add credit or raise the limit at
+     the provider (a new account with no billing set up gets this).
+   - "is rate limiting requests": a real rate limit; wait a minute and retry.
 3. Open a small public pull request and press **TL;DR**. Choose "Send once" in
    the consent prompt. Expected: every visible section gets an explanation and a
    category, "Explanations finished." appears, and the Activity log has no error.

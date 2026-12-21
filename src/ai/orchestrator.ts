@@ -29,6 +29,7 @@ const PROVIDER_WIDE = new Set([
   "extension_reloaded",
   "unavailable",
   "needs_download",
+  "quota",
 ]);
 
 export type SectionState =

@@ -140,6 +140,41 @@ describe("callProvider (section 8 error mapping)", () => {
   });
 
   it.each([
+    [429, { error: { code: "insufficient_quota", message: "You exceeded your current quota" } }],
+    [400, { error: { message: "Your credit balance is too low to access the API" } }],
+    [402, { error: { message: "credit balance is too low" } }],
+  ])("tells an out-of-credit %i apart from a rate limit", async (status, body) => {
+    const fetchImpl = vi.fn().mockResolvedValue(reply(status, body));
+    const result = await callProvider(
+      anthropic,
+      "k",
+      { system: "", user: "" },
+      { timeoutMs: 1000, fetchImpl },
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "quota",
+        message:
+          "Claude says the account is out of credit or over its spending limit. Check the plan and billing at the provider, then try again.",
+      },
+    });
+  });
+
+  it("keeps a plain 429 a rate limit", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(reply(429, { error: { code: "rate_limit_exceeded" } }));
+    const result = await callProvider(
+      anthropic,
+      "k",
+      { system: "", user: "" },
+      { timeoutMs: 1000, fetchImpl },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "rate_limit" } });
+  });
+
+  it.each([
     [401, "auth", "Claude rejected the API key."],
     [403, "auth", "Claude rejected the API key."],
     [429, "rate_limit", "Claude is rate limiting requests. Try again later."],

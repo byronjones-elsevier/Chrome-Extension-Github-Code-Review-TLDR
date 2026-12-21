@@ -563,7 +563,7 @@ scripts on `github.com`, and `keyStatus`, `setKey`, `deleteKey`, and
 message is validated with zod and ignored when malformed.
 
 Error codes: `no_provider`, `no_permission`, `no_consent`, `endpoint_changed`, `auth`, `rate_limit`,
-`timeout`, `network`, `bad_request`, `bad_output`, `server`, `cancelled`.
+`quota`, `timeout`, `network`, `bad_request`, `bad_output`, `server`, `cancelled`.
 
 ### 3.6 Provider HTTP contracts
 
@@ -1174,6 +1174,7 @@ action is offered. None is fatal to the page; the dialog stays usable.
 | Consent missing or denied | `no_consent` | "AI explanations are disabled for this repository." (a repository decision), or "AI explanations are disabled in settings." (Privacy set to never send) |
 | 401 or 403 from provider | `auth` | "{providerName} rejected the API key." For a local host (`localhost`, `127.0.0.1`, `[::1]`): "{providerName} ({host}) refused the request (status N). If a key is required, check it. For Ollama, restart it with OLLAMA_ORIGINS=chrome-extension://* so it accepts this extension." |
 | 429 | `rate_limit` | "{providerName} is rate limiting requests. Retrying..." then "Rate limit reached. Try again later." |
+| 400, 402, or 429 whose body says the account is out of credit (`insufficient_quota`, "exceeded your current quota", "credit balance is too low") | `quota` | "{providerName} says the account is out of credit or over its spending limit. Check the plan and billing at the provider, then try again." Not retried; it stops the run |
 | Timeout | `timeout` | "{providerName} did not respond in time." |
 | `fetch` TypeError | `network` | "Could not reach {host}. Check the URL, your network or proxy, and the certificate." |
 | Other 4xx from provider (bad model name or URL) | `bad_request` | "{providerName} rejected the request (status {status}). Check the model name and base URL." |
