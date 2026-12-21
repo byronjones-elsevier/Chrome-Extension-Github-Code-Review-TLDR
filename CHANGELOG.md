@@ -18,8 +18,9 @@ and are not recorded here.
   - GitLab is an optional permission: settings has "Other sites" with "Use on GitLab" and "Stop using on GitLab". The worker registers the content script while the permission is held and removes it when it is not (new `scripting` permission, no install warning), so updating does not disable the extension.
   - File links use the SHA-1 of the path on the `/diffs` page. Diff error messages name the site.
   - Page code is now per site: anchors, title, and description readers.
+  - Review fixes: revoking GitLab now also affects pages that are already open. The worker checks the site's permission on every page message, diff request, and explain request (new `site_not_allowed` error), pages on an optional site keep a port so the worker can tell them to remove their button and dialog when the permission is removed, and permission syncs run one at a time so a late older sync cannot undo a newer one.
 - Spec and docs: ENGINEERING.md D-20 (owner's answers, GitLab as built, F2), the manifest sample, non-goals; README step for GitLab; HANDOFF (H-20, Bitbucket check).
-- Verification: unit tests for the GitLab routes, addresses, hash, the registration sync, and site names; e2e tests on a fake GitLab for the button, nested groups, links, the signed-out message, and an explained merge request. Typecheck, lint, unit and e2e tests pass.
+- Verification: unit tests for the GitLab routes, addresses, hash, the registration sync (including the race), the permission gates, the revocation port, and site names; e2e tests on a fake GitLab for the button, nested groups, links, the signed-out message, and an explained merge request. Typecheck, lint, unit and e2e tests pass.
 - Notes: the GitLab page selectors are the long-standing ones and are not confirmed on a real page (H-20); the button falls back to a fixed corner position. The prompt for the permission cannot be driven by automation. The dialog still says "pull request" for a merge request.
 
 ---

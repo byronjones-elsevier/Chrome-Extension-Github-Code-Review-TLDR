@@ -7,6 +7,8 @@ import { h } from "../ui/dom";
 import styles from "../ui/styles.css?inline";
 import { titleFrom } from "./description";
 import { loadFocusedDiff } from "./load";
+import { forgeByHost } from "../shared/forges";
+import { watchSite } from "./site-watch";
 
 const HOST_ID = "gfd-host";
 /** How the host is inserted relative to the element a rule finds. */
@@ -182,6 +184,7 @@ function teardown(): void {
 
 /** Re-evaluates the route and keeps exactly one button on PR pages (REQ-PAGE-3). */
 function evaluate(): void {
+  if (revoked) return;
   const route = parsePullRoute(location.pathname, location.hostname);
   if (route === null) {
     teardown();
@@ -197,8 +200,18 @@ function evaluate(): void {
   mount(route);
 }
 
+/** The user took this site's permission away: nothing may stay on the page or run again. */
+let revoked = false;
+
+function revoke(): void {
+  revoked = true;
+  teardown();
+}
+
 export function startPage(): void {
   for (const type of ["turbo:load", "turbo:render"]) document.addEventListener(type, evaluate);
   window.addEventListener("popstate", () => setTimeout(evaluate, 0));
+  // Only a site the user allowed from settings can be taken away again.
+  if (forgeByHost(location.hostname)?.optional === true) watchSite(revoke);
   evaluate();
 }

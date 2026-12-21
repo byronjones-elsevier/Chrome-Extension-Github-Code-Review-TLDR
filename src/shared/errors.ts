@@ -1,5 +1,10 @@
 export type DiffErrorCode =
-  "github_access" | "github_network" | "github_server" | "extension_reloaded" | "parse";
+  | "github_access"
+  | "github_network"
+  | "github_server"
+  | "site_not_allowed"
+  | "extension_reloaded"
+  | "parse";
 
 export interface DiffError {
   code: DiffErrorCode;
@@ -20,6 +25,11 @@ export function diffError(code: DiffErrorCode, status?: number, site = "GitHub")
       return {
         code,
         message: `${site} returned an error (status ${status ?? "unknown"}). Try again later.`,
+      };
+    case "site_not_allowed":
+      return {
+        code,
+        message: `The extension is not allowed on ${site}. Allow it in the extension's settings, then reload this page.`,
       };
     case "extension_reloaded":
       return {

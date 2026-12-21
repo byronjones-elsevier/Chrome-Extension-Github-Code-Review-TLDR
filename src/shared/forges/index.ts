@@ -15,6 +15,11 @@ export function forgeByHost(host: string): Forge | undefined {
   return FORGES.find((forge) => forge.host === host);
 }
 
+/** The forge whose pages the address belongs to, or undefined. */
+export function forgeOfPageUrl(url: string | undefined): Forge | undefined {
+  return FORGES.find((forge) => (url ?? "").startsWith(`https://${forge.host}/`));
+}
+
 /** True for the address of a page of a supported site; the worker serves only these senders. */
 export function isSupportedPageUrl(url: string | undefined): boolean {
   return FORGES.some((forge) => (url ?? "").startsWith(`https://${forge.host}/`));

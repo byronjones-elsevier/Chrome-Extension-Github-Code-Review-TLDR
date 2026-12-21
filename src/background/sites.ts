@@ -1,4 +1,4 @@
-import { FORGES, type Forge } from "../shared/forges";
+import { FORGES, forgeOfPageUrl, type Forge } from "../shared/forges";
 
 /** The few `chrome.permissions` and `chrome.scripting` calls the sync needs, so it can be tested. */
 export interface SitesApi {
@@ -55,4 +55,36 @@ export function chromeSitesApi(): SitesApi {
     register: (script) => chrome.scripting.registerContentScripts([script]),
     unregister: (ids) => chrome.scripting.unregisterContentScripts({ ids }),
   };
+}
+
+/**
+ * Runs `syncSites` one at a time, so the registration always ends up matching the
+ * permission as it was when the last request was made: an earlier call that read
+ * an older permission can never finish after a later one and undo it.
+ */
+export function createSiteSync(
+  api: SitesApi,
+  contentScript: string,
+  onError: () => void,
+  forges: readonly Forge[] = FORGES,
+): () => Promise<void> {
+  let queue: Promise<void> = Promise.resolve();
+  return () => {
+    queue = queue.then(() => syncSites(api, contentScript, forges)).catch(onError);
+    return queue;
+  };
+}
+
+/**
+ * Whether the sender's page is on a site the extension may serve right now. An
+ * optional site counts only while its permission is held, so revoking it cuts off
+ * pages that are already open, not just new ones (ENGINEERING.md D-20).
+ */
+export async function siteAllowed(
+  url: string | undefined,
+  hasPermission: (pattern: string) => Promise<boolean>,
+): Promise<boolean> {
+  const forge = forgeOfPageUrl(url);
+  if (forge === undefined) return false;
+  return forge.optional ? hasPermission(forge.originPattern) : true;
 }
