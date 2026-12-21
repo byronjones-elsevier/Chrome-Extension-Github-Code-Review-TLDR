@@ -21,7 +21,7 @@ None.
 | ID | Item | Reason | Acceptance | Owner | Blocked by |
 | --- | --- | --- | --- | --- | --- |
 | H-4 | Confirm with a real Anthropic key that "Test connection" succeeds without the `anthropic-dangerous-direct-browser-access` header | The adapter omits it (ENGINEERING.md 3.6); only a real API call can confirm | Test connection succeeds on a real key; result recorded in section 3.6, or the header added with a test | Byron Jones | none |
-| H-15 | Confirm explanations against real providers (Anthropic `tool_choice`, OpenAI `json_schema` strict with this schema) | Only a local fake provider was exercised | One real run on each provider; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
+| H-15 | Confirm explanations against Anthropic (`tool_choice`). OpenAI is confirmed: Test connection and explanations work with `gpt-6-luna` and Test connection with `gpt-4o-mini` (2026-12-21) | OpenAI is done; no real Anthropic call has been made yet | One real Anthropic run; any schema rejection fixed and recorded in section 3.6 | Byron Jones | none |
 
 ## Decisions needed
 
