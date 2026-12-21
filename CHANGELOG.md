@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### ci/codeql-opt-in: run CodeQL only when asked for
+
+- Branch: `ci/codeql-opt-in`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T14:50:00Z
+- What it did:
+  - CodeQL's automatic runs now depend on a repository variable `CODEQL` (was `AUTO_CI`). Code scanning is disabled in the owner's environment, so its upload failed every push. A manual run still works.
+- Spec and docs: ENGINEERING.md section 10.2; HANDOFF.
+- Verification: the workflow file passes the format check. After merge, the next push should skip the CodeQL job.
+- Notes: set `CODEQL` to `true` once code scanning is enabled.
+
+---
+
 ### docs/readme-builtin-model: show the Chrome built-in model in the README
 
 - Branch: `docs/readme-builtin-model`, base `main`

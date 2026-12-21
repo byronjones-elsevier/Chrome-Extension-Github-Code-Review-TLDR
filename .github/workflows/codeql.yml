@@ -1,9 +1,11 @@
 name: CodeQL
 
-# Static analysis of the TypeScript source. Manual by default, like CI: the
-# push, pull request, and weekly runs happen only when the repository variable
-# AUTO_CI is "true". Results go to the repository's code scanning alerts, which
-# must be enabled (private repositories need GitHub Code Security).
+# Static analysis of the TypeScript source. Off unless asked for: the push, pull
+# request, and weekly runs happen only when the repository variable CODEQL is
+# "true" (set it once code scanning is enabled; without it the upload fails and
+# so does the run). A manual run is always allowed. Results go to the
+# repository's code scanning alerts (private repositories need GitHub Code
+# Security).
 on:
   workflow_dispatch:
   push:
@@ -22,7 +24,7 @@ concurrency:
 
 jobs:
   analyze:
-    if: github.event_name == 'workflow_dispatch' || vars.AUTO_CI == 'true'
+    if: github.event_name == 'workflow_dispatch' || vars.CODEQL == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
