@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### fix/language-e2e-wording: update the language test for the reworded prompt
+
+- Branch: `fix/language-e2e-wording`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-21T16:30:00Z
+- What it did:
+  - The language selector test looked for "Write in English", but the language reminder change reworded the prompt to "Write every summary in English". Each branch passed alone; together the end-to-end test failed on main. The test now matches the new wording.
+- Spec and docs: none.
+- Verification: end-to-end tests pass (47, 2 skipped); Prettier passes.
+- Notes: none.
+
+---
+
 ### fix/language-reminder: keep small models writing in the chosen language
 
 - Branch: `fix/language-reminder`, base `main`
