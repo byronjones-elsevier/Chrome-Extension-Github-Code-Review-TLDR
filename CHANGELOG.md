@@ -7,6 +7,21 @@ and are not recorded here.
 
 ---
 
+### docs/forge-support-design: design for GitLab and Bitbucket Cloud
+
+- Branch: `docs/forge-support-design`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T00:10:00Z
+- What it did:
+  - The owner asked for GitLab and Bitbucket support, which reverses the earlier "github.com only" choice. Added decision D-20 with the design: a `Forge` interface with GitHub as the first implementation, nested project paths, consent ids that cannot collide across sites, GitLab and Bitbucket Cloud routes and diff addresses, optional host permissions with dynamic content-script registration so an update does not disable the extension, and the milestones F1 to F3.
+  - Named the main risk: Bitbucket Cloud's documented diff API needs an Authorization header, so a logged-in page session may not be enough for private repositories. Bitbucket is not to ship until a spike confirms a way.
+  - Updated the non-goals and D-14 to point at D-20, and listed four open questions for the owner in HANDOFF.
+- Spec and docs: ENGINEERING.md 1.3, D-14, D-20; HANDOFF.
+- Verification: markdownlint, Prettier and the changelog test pass. No code changed.
+- Notes: nothing is built. The design assumes cloud hosts first; the owner's answers may change the order and scope.
+
+---
+
 ### feat/builtin-section-cap: fewer sections per request for the built-in model
 
 - Branch: `feat/builtin-section-cap`, base `main`
