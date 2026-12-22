@@ -250,6 +250,8 @@ test("sits beside the diff settings gear in GitHub's new experience (REQ-PAGE-2)
   await expect(page.locator("#gfd-host.fixed")).toHaveCount(0);
   // The button comes just before the gear's container, so it is not inside it.
   await expect(page.locator(".toolbar > #gfd-host + .container-show-on-sm__AbC123")).toHaveCount(1);
+  // It is placed after another control, so it keeps a gap to it.
+  await expect(host).toHaveCSS("margin-left", "8px");
   await expect(page.getByRole("button", { name: /TL;DR/ })).toBeVisible();
 });
 
