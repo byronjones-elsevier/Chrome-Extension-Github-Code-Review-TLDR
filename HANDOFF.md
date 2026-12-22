@@ -26,7 +26,7 @@ None.
 
 ## Decisions needed
 
-Bitbucket Cloud (D-20, F3) waits for a check on a private Bitbucket workspace: can a logged-in session read a pull request's diff, either from the web app's own address or from `api.bitbucket.org`? The result picks between that, public repositories only, and a stored access token.
+Bitbucket Cloud (D-20, F3) waits for a check on a private Bitbucket workspace (run `docs/bitbucket-check.js` in the browser console on a pull request page, and optionally on a public one; it prints only status codes and kinds): can a logged-in session read a pull request's diff, either from the web app's own address or from `api.bitbucket.org`? The result picks between that, public repositories only, and a stored access token.
 
 ## Known issues, risks, and unverified areas
 
