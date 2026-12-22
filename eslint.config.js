@@ -22,6 +22,11 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    // Console scripts the owner pastes into a page run in the browser.
+    files: ["docs/**/*.js"],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ["src/**/*.ts"],
     languageOptions: { globals: globals.browser },
   },

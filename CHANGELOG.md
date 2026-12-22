@@ -14,7 +14,9 @@ and are not recorded here.
 - Written: 2026-12-22T08:00:00Z
 - What it did:
   - On the GitHub files page the button is the first item in the review tools row, so the control it touched is outside that row, and the earlier gap (only for a button placed right after a sibling) did not apply. Every placement in a page anchor now has an 8 pixel left margin, and a button that leads a row also has an 8 pixel right margin. The fixed corner is unchanged.
-- Verification: type check, lint, unit and e2e tests pass.
+  - CI lints the whole repository, which showed that the Bitbucket check script in `docs` used browser globals the lint rules did not know. The lint configuration now treats `docs/**/*.js` as browser code.
+- Verification: type check, `npm run lint` over the whole repository, format, unit and e2e tests pass.
+- Notes: local checks had linted only `src` and `tests`; use `npm run lint` before pushing.
 
 ---
 
