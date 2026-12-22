@@ -4,6 +4,10 @@
   font-size: 14px;
 }
 
+:host(.after-sibling) {
+  margin-left: 8px;
+}
+
 :host(.fixed) {
   position: fixed;
   right: 16px;

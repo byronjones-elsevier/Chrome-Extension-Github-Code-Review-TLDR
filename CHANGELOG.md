@@ -7,6 +7,17 @@ and are not recorded here.
 
 ---
 
+### fix/button-spacing: a gap between the button and the control on its left
+
+- Branch: `fix/button-spacing`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T06:00:00Z
+- What it did:
+  - On the GitHub files page the button is placed before the diff settings control, directly after another button, and touched it. A button placed that way now has an 8 pixel left margin. Other placements are unchanged.
+- Verification: type check, lint, unit and e2e tests pass.
+
+---
+
 ### feat/button-icon: the extension icon on the page button
 
 - Branch: `feat/button-icon`, base `main`

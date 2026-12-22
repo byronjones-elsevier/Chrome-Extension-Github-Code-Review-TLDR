@@ -121,12 +121,15 @@ function place(host: HTMLElement, route: PullRoute): void {
   let placed = false;
   if (anchor !== null) {
     host.classList.remove("fixed");
+    // Placed after another control, the button needs its own gap to it.
+    host.classList.toggle("after-sibling", anchor.insert === "before");
     if (anchor.insert === "prepend") anchor.container.prepend(host);
     else anchor.container.before(host);
     placed = isShown(host);
     if (!placed) rejected.add(anchor.container);
   }
   if (!placed) {
+    host.classList.remove("after-sibling");
     host.classList.add("fixed");
     document.body.append(host);
   }
