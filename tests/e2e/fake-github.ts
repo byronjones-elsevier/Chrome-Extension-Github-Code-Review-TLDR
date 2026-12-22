@@ -101,7 +101,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         }
         const title = "Fix pricing";
         return html(
-          `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title} (!${mr[2]}) · Merge requests · ${mr[1]} · GitLab</title></head><body><main><div class="detail-page-header"><div class="detail-page-header-actions"></div></div><div class="detail-page-description"><div class="description"><div class="md"><p>Rounds prices to cents.</p></div></div></div></main></body></html>`,
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title} (!${mr[2]}) · Merge requests · ${mr[1]} · GitLab</title></head><body><main>${(mr[1] ?? "").startsWith("group/") ? "" : '<div class="detail-page-header"><div class="detail-page-header-actions"></div></div>'}<div class="detail-page-description"><div class="description"><div class="md"><p>Rounds prices to cents.</p></div></div>${url.pathname.endsWith("/diffs") ? '<div class="gl-ml-auto gl-flex"><div class="btn-group" role="group"><button aria-label="Expand all files" type="button">+</button></div><div>Preferences</div></div>' : ""}<div class="emoji-block emoji-list-container js-noteable-awards"><div class="awards js-awards-block"><button type="button" class="btn">👍 0</button></div></div></div></main></body></html>`,
         );
       }
       if (host === DIFF_HOST) {
