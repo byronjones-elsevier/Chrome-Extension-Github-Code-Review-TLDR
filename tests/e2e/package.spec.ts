@@ -51,7 +51,8 @@ test("the zip holds a manifest that matches the package and asks for no more tha
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
   expect(manifest.version).toBe(pkg.version);
   expect(manifest.minimum_chrome_version).toBe("120");
-  expect(manifest.permissions).toEqual(["storage"]);
+  // `scripting` registers the content script for an optional site once the user allows it (D-20); it shows no install warning.
+  expect(manifest.permissions).toEqual(["storage", "scripting"]);
   // The test build adds local origins up front; the shipped build must not.
   expect(manifest.host_permissions).toEqual([
     "https://github.com/*",
