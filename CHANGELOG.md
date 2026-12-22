@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### fix/package-test-permissions: the package test expects the `scripting` permission
+
+- Branch: `fix/package-test-permissions`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T03:00:00Z
+- What it did:
+  - CI on `main` failed after the GitLab change: the package test, which runs only on the built zip, still expected the permissions to be exactly `storage`. The GitLab milestone added `scripting`, so it now expects `storage` and `scripting`.
+  - The test still requires that the shipped zip holds no local origins and that GitLab is not an install-time host permission.
+- Verification: `make test/package` passes (2 tests, including loading the zip on a fresh profile).
+- Notes: the local `make test/e2e` run does not include the package test, which is why the earlier checks missed it. Run `make test/package` for any change to the manifest.
+
+---
+
 ### feat/gitlab: GitLab merge requests (F2 of D-20)
 
 - Branch: `feat/gitlab`, base `main`
