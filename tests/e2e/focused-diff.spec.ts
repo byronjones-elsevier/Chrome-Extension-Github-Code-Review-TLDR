@@ -316,7 +316,9 @@ test("works on a GitLab merge request, including nested groups (D-20)", async ()
   await expect(icon).toBeVisible();
   await expect(icon).toHaveAttribute("aria-hidden", "true");
   await expect(button).toContainText("TL;DR");
-  // The button sits first in GitLab's header actions row.
+  // The button sits first in GitLab's header actions row, with a gap on both sides.
+  await expect(page.locator("#gfd-host")).toHaveCSS("margin-left", "8px");
+  await expect(page.locator("#gfd-host")).toHaveCSS("margin-right", "8px");
   await expect(page.locator(".detail-page-header-actions #gfd-host")).toHaveCount(1);
   await button.click();
   const dialog = page.getByRole("dialog", { name: "GitHub Focused Diff" });

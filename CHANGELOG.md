@@ -7,6 +7,17 @@ and are not recorded here.
 
 ---
 
+### fix/button-spacing-leading: gaps on both sides of a button that leads a row
+
+- Branch: `fix/button-spacing-leading`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T08:00:00Z
+- What it did:
+  - On the GitHub files page the button is the first item in the review tools row, so the control it touched is outside that row, and the earlier gap (only for a button placed right after a sibling) did not apply. Every placement in a page anchor now has an 8 pixel left margin, and a button that leads a row also has an 8 pixel right margin. The fixed corner is unchanged.
+- Verification: type check, lint, unit and e2e tests pass.
+
+---
+
 ### fix/button-spacing: a gap between the button and the control on its left
 
 - Branch: `fix/button-spacing`, base `main`

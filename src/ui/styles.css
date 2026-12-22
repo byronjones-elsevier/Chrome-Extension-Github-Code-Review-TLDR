@@ -4,8 +4,12 @@
   font-size: 14px;
 }
 
-:host(.after-sibling) {
+:host(.anchored) {
   margin-left: 8px;
+}
+
+:host(.leading) {
+  margin-right: 8px;
 }
 
 :host(.fixed) {
