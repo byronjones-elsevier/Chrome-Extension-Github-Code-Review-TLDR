@@ -46,6 +46,9 @@ summary:focus-visible,
 }
 
 .open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font: inherit;
   font-weight: 600;
   padding: 5px 12px;
@@ -54,6 +57,12 @@ summary:focus-visible,
   background: #1f883d;
   color: #ffffff;
   cursor: pointer;
+}
+
+.open-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .open-btn:hover {
