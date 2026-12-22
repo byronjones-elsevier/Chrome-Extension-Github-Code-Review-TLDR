@@ -1713,10 +1713,14 @@ same way. The consent id is `gitlab.com/<namespace>/<project>`. The worker
 keeps the content script registered for GitLab exactly while the permission is
 held (`chrome.scripting`, synced at install, start-up, and on a permission
 change), and settings has "Use on GitLab" and "Stop using on GitLab". The page
-anchor (`.detail-page-header-actions`), the title element, and the description
-element are the long-standing ones and are not yet confirmed on a real page; the
-button falls back to a fixed corner position, the title falls back to the tab
-title, and an unreadable description is simply not sent.
+anchors are the toolbar of the changes tab (the row that holds the "Expand all
+files" button) and the reaction row under the description
+(`.js-noteable-awards .awards`), both confirmed on a real page; the header
+actions row (`.detail-page-header-actions`) is tried first but was not found
+there. The
+title and description elements are the long-standing ones and are not yet
+confirmed; the button falls back to a fixed corner position, the title falls
+back to the tab title, and an unreadable description is simply not sent.
 
 Revoking an optional site takes effect on pages that are already open
 (REQ-SEC-1 applies to the site as it does to a provider): unregistering the

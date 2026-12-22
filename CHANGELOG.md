@@ -7,6 +7,19 @@ and are not recorded here.
 
 ---
 
+### fix/gitlab-anchor: place the button in GitLab's toolbar or reaction row
+
+- Branch: `fix/gitlab-anchor`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T04:00:00Z
+- What it did:
+  - On a real GitLab merge request the header actions row was not found, so the button sat at the fixed corner. The toolbar of the changes tab (the row holding "Expand all files") and the reaction row under the description (`.js-noteable-awards .awards`), whose markup the owner supplied, are now anchors.
+  - The fake GitLab page for a nested group has no header row and has a reaction row, so the e2e test covers this placement.
+- Verification: type check, lint, unit and e2e tests pass.
+- Notes: on the overview tab the button is below the description; on the changes tab it leads the toolbar.
+
+---
+
 ### fix/package-test-permissions: the package test expects the `scripting` permission
 
 - Branch: `fix/package-test-permissions`, base `main`

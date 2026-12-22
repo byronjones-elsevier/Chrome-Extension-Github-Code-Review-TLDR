@@ -45,12 +45,20 @@ const GITHUB_ANCHORS: AnchorRule[] = [
 ];
 
 /**
- * GitLab's merge request header actions. This is the long-standing class and is
- * not yet confirmed on a real page; when it does not match or is hidden, the
- * button stays at the fixed corner position, which always works.
+ * GitLab's merge request page. The header actions row was not found on the real
+ * page, so the toolbar of the changes tab (expand and collapse, preferences) and
+ * the reaction row under the description (both confirmed there) are used, and the
+ * header row is kept first in case a GitLab layout still has it. When neither
+ * is on screen, the button stays at the fixed corner position, which always works.
  */
 const GITLAB_ANCHORS: AnchorRule[] = [
   { selector: ".detail-page-header-actions", container: (match) => match, insert: "prepend" },
+  {
+    selector: 'button[aria-label="Expand all files"]',
+    container: (match) => match.parentElement?.parentElement ?? null,
+    insert: "prepend",
+  },
+  { selector: ".js-noteable-awards .awards", container: (match) => match, insert: "prepend" },
 ];
 
 const ANCHORS: Record<ForgeId, AnchorRule[]> = { github: GITHUB_ANCHORS, gitlab: GITLAB_ANCHORS };

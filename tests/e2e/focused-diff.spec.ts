@@ -323,10 +323,18 @@ test("works on a GitLab merge request, including nested groups (D-20)", async ()
 
   const nested = await context.newPage();
   await nested.goto("https://gitlab.com/group/sub/project/-/merge_requests/3");
+  // This page has no header actions row (like the real one), so the button sits in the reaction row.
+  await expect(nested.locator(".js-noteable-awards .awards #gfd-host")).toHaveCount(1);
   await nested.getByRole("button", { name: /TL;DR/ }).click();
   const second = nested.getByRole("dialog", { name: "GitHub Focused Diff" });
   await expect(second.locator(".subtitle")).toContainText("group/sub/project #3");
   await expect(second.locator("details.section")).toHaveCount(3);
+
+  // On the changes tab, the button leads the toolbar that holds expand, collapse and preferences.
+  const diffs = await context.newPage();
+  await diffs.goto("https://gitlab.com/group/sub/project/-/merge_requests/3/diffs");
+  await expect(diffs.locator(".gl-ml-auto #gfd-host")).toHaveCount(1);
+  await expect(diffs.getByRole("button", { name: /TL;DR/ })).toBeVisible();
 });
 
 test("tells a signed-out GitLab visitor how to fix it (D-20)", async () => {
