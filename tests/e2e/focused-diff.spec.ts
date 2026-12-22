@@ -309,6 +309,11 @@ test("works on a GitLab merge request, including nested groups (D-20)", async ()
   // The dynamic registration for an allowed optional site runs at startup; give it a moment.
   const button = page.getByRole("button", { name: /TL;DR/ });
   await expect(button).toBeVisible({ timeout: 15_000 });
+  // The button carries the extension icon, drawn inline and hidden from screen readers.
+  const icon = button.locator("svg.open-icon");
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute("aria-hidden", "true");
+  await expect(button).toContainText("TL;DR");
   // The button sits first in GitLab's header actions row.
   await expect(page.locator(".detail-page-header-actions #gfd-host")).toHaveCount(1);
   await button.click();

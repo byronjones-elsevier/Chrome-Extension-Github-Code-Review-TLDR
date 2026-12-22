@@ -67,7 +67,8 @@ IDs are stable. Tests, changelog entries, and handoff items refer to them.
   check the route itself (`parsePullRoute`) and ignore commit and commit-range
   views such as `/pull/<n>/commits/<sha>` and `/pull/<n>/files/<a>..<b>` (and
   likewise `/changes/<a>..<b>`).
-- REQ-PAGE-2: The extension MUST add a button labeled "TL;DR" to the PR header
+- REQ-PAGE-2: The extension MUST add a button labeled "TL;DR", with the extension
+  icon drawn inline (decorative, hidden from assistive technology), to the PR header
   action area. The preferred anchors, in order, are: the classic header containers
   `.pr-review-tools` and `.gh-header-actions` (the button is added as their first
   child), then, for GitHub's "new experience", the container of the button with

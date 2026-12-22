@@ -7,6 +7,20 @@ and are not recorded here.
 
 ---
 
+### feat/button-icon: the extension icon on the page button
+
+- Branch: `feat/button-icon`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-22T05:00:00Z
+- What it did:
+  - The TL;DR button on GitHub and GitLab pages shows the extension icon at 16 pixels, left of the text.
+  - The icon is drawn inline as SVG shapes built with DOM calls, so the manifest needs no web-accessible resources and the page can read no extension file. It is hidden from screen readers; the button keeps its label.
+  - The magnifier is white, since the button is green and the blue one would not show.
+- Verification: type check, lint, unit and e2e tests pass.
+- Notes: `assets/icon.svg` stays the source for the PNG icons; the inline copy is a recolored version of it.
+
+---
+
 ### fix/gitlab-anchor: place the button in GitLab's toolbar or reaction row
 
 - Branch: `fix/gitlab-anchor`, base `main`

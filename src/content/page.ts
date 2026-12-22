@@ -9,6 +9,7 @@ import { titleFrom } from "./description";
 import { loadFocusedDiff } from "./load";
 import { forgeByHost } from "../shared/forges";
 import { watchSite } from "./site-watch";
+import { buttonIcon } from "./button-icon";
 
 const HOST_ID = "gfd-host";
 /** How the host is inserted relative to the element a rule finds. */
@@ -171,9 +172,9 @@ function mount(route: PullRoute): void {
   });
   const button = h("button", {
     class: "open-btn",
-    text: "TL;DR",
     attrs: { type: "button", "aria-label": `TL;DR: open ${PRODUCT_NAME}` },
   });
+  button.append(buttonIcon(), "TL;DR");
   button.addEventListener("click", () => dialog.open());
   root.append(button);
   mounted = { route, host, dialog };
