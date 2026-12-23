@@ -7,6 +7,17 @@ and are not recorded here.
 
 ---
 
+### docs/handoff-session: the handoff at the end of the session
+
+- Branch: `docs/handoff-session`, base `main`
+- Worked on by: Byron Jones, ByronJones-Elsevier (owner, requester, reviewer); Claude Sonnet 5.5 (Claude Code)
+- Written: 2026-12-23T09:40:00Z
+- What it did:
+  - Brought `HANDOFF.md` up to date: the verified state, a note to run the whole-repository lint and the package test before pushing, the GitLab placement and gap criteria in H-20, a new item H-21 for the GitLab rate-limit report, and notes on the confirmed GitLab anchors and the unrun Bitbucket script.
+- Verification: markdown lint and format pass. No code changed.
+
+---
+
 ### fix/button-spacing-leading: gaps on both sides of a button that leads a row
 
 - Branch: `fix/button-spacing-leading`, base `main`
