@@ -172,3 +172,10 @@ the unpacked build, load `dist/` after `make build`.
 ## License
 
 [MIT](LICENSE)
+
+## AI Notice
+
+- Designed using Spec Driven Development.
+- Developed with the Assistance of Claude Code and Github Copilot.
+- Reviewed and tested by an experienced software engineer.
+ 
